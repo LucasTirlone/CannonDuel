@@ -15,9 +15,18 @@
       "backgroundColor": "#0b1026"
     },
     "ios": {
-      "supportsTablet": false
+      "supportsTablet": false,
+      "bundleIdentifier": "com.bangartillery.game",
+      "buildNumber": "1"
     },
-    "android": {},
+    "android": {
+      "package": "com.bangartillery.game",
+      "versionCode": 1,
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/images/icon.png",
+        "backgroundColor": "#0b1026"
+      }
+    },
     "web": {
       "favicon": "./assets/images/icon.png"
     },
