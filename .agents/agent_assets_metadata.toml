@@ -1,0 +1,8 @@
+uploads = []
+outputs = []
+
+[[generated]]
+id = "gGI-sTf0YAA4db3qf_r8z"
+uri = "file://artifacts/mobile/assets/images/icon.png"
+type = "image"
+title = "artillery game app icon"

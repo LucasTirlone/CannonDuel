@@ -1,0 +1,237 @@
+import React from "react";
+import Svg, {
+  Circle,
+  Defs,
+  Ellipse,
+  G,
+  Line,
+  LinearGradient,
+  Path,
+  Polyline,
+  RadialGradient,
+  Rect,
+  Stop,
+} from "react-native-svg";
+
+import { BARREL_LEN, TANK_R } from "@/constants/game";
+import { theme } from "@/constants/theme";
+import { Vec } from "@/lib/terrain";
+
+export interface CanvasPlayer {
+  x: number;
+  y: number;
+  baseY: number;
+  facing: 1 | -1;
+  color: string;
+  colorDark: string;
+  active: boolean;
+  aimAngle: number;
+}
+
+export interface Explosion {
+  x: number;
+  y: number;
+  progress: number;
+  color: string;
+}
+
+interface Props {
+  width: number;
+  height: number;
+  terrainPathD: string;
+  hillFar: string;
+  hillMid: string;
+  sun: Vec;
+  stars: { x: number; y: number; r: number; o: number }[];
+  players: CanvasPlayer[];
+  projectile: Vec | null;
+  trail: Vec[];
+  preview: Vec[] | null;
+  previewColor: string;
+  explosion: Explosion | null;
+}
+
+function Tank({ p }: { p: CanvasPlayer }) {
+  const a = (p.aimAngle * Math.PI) / 180;
+  const bx = p.x + p.facing * Math.cos(a) * BARREL_LEN;
+  const by = p.y - Math.sin(a) * BARREL_LEN;
+  return (
+    <G>
+      {/* shadow */}
+      <Ellipse
+        cx={p.x}
+        cy={p.baseY + 3}
+        rx={TANK_R * 1.15}
+        ry={TANK_R * 0.4}
+        fill="rgba(0,0,0,0.35)"
+      />
+      {p.active && (
+        <Circle
+          cx={p.x}
+          cy={p.y}
+          r={TANK_R * 1.7}
+          fill="none"
+          stroke={p.color}
+          strokeWidth={2}
+          opacity={0.45}
+        />
+      )}
+      {/* treads / base */}
+      <Rect
+        x={p.x - TANK_R}
+        y={p.baseY - TANK_R * 0.5}
+        width={TANK_R * 2}
+        height={TANK_R * 0.7}
+        rx={TANK_R * 0.35}
+        fill={p.colorDark}
+      />
+      {/* hull */}
+      <Rect
+        x={p.x - TANK_R * 0.8}
+        y={p.baseY - TANK_R * 0.95}
+        width={TANK_R * 1.6}
+        height={TANK_R * 0.6}
+        rx={TANK_R * 0.3}
+        fill={p.color}
+      />
+      {/* barrel */}
+      <Line
+        x1={p.x}
+        y1={p.y}
+        x2={bx}
+        y2={by}
+        stroke={p.colorDark}
+        strokeWidth={8}
+        strokeLinecap="round"
+      />
+      <Line
+        x1={p.x}
+        y1={p.y}
+        x2={bx}
+        y2={by}
+        stroke={p.color}
+        strokeWidth={3.5}
+        strokeLinecap="round"
+      />
+      {/* turret */}
+      <Circle cx={p.x} cy={p.y} r={TANK_R * 0.62} fill={p.color} />
+      <Circle cx={p.x} cy={p.y} r={TANK_R * 0.3} fill={p.colorDark} />
+    </G>
+  );
+}
+
+function GameCanvasBase({
+  width,
+  height,
+  terrainPathD,
+  hillFar,
+  hillMid,
+  sun,
+  stars,
+  players,
+  projectile,
+  trail,
+  preview,
+  previewColor,
+  explosion,
+}: Props) {
+  const trailPoints = trail.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(" ");
+
+  return (
+    <Svg width={width} height={height} style={{ position: "absolute" }}>
+      <Defs>
+        <LinearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+          <Stop offset="0" stopColor={theme.skyTop} />
+          <Stop offset="0.55" stopColor={theme.skyMid} />
+          <Stop offset="1" stopColor={theme.skyGlow} />
+        </LinearGradient>
+        <RadialGradient id="sun" cx="50%" cy="50%" r="50%">
+          <Stop offset="0" stopColor="#fff3c4" stopOpacity={1} />
+          <Stop offset="0.6" stopColor={theme.sun} stopOpacity={0.9} />
+          <Stop offset="1" stopColor={theme.sun} stopOpacity={0} />
+        </RadialGradient>
+        <LinearGradient id="ground" x1="0" y1="0" x2="0" y2="1">
+          <Stop offset="0" stopColor="#1b2c4a" />
+          <Stop offset="1" stopColor={theme.ground} />
+        </LinearGradient>
+        <RadialGradient id="boom" cx="50%" cy="50%" r="50%">
+          <Stop offset="0" stopColor="#ffffff" stopOpacity={0.95} />
+          <Stop offset="0.4" stopColor={theme.shellGlow} stopOpacity={0.9} />
+          <Stop offset="1" stopColor="#ff6a3d" stopOpacity={0} />
+        </RadialGradient>
+      </Defs>
+
+      <Rect x={0} y={0} width={width} height={height} fill="url(#sky)" />
+
+      {stars.map((s, i) => (
+        <Circle key={i} cx={s.x} cy={s.y} r={s.r} fill="#ffffff" opacity={s.o} />
+      ))}
+
+      <Circle cx={sun.x} cy={sun.y} r={width * 0.22} fill="url(#sun)" />
+
+      <Path d={hillFar} fill={theme.hillFar} opacity={0.9} />
+      <Path d={hillMid} fill={theme.hillMid} />
+
+      <Path d={terrainPathD} fill="url(#ground)" />
+
+      {players.map((p, i) => (
+        <Tank key={i} p={p} />
+      ))}
+
+      {/* aiming guide */}
+      {preview &&
+        preview.map((pt, i) => (
+          <Circle
+            key={`pv${i}`}
+            cx={pt.x}
+            cy={pt.y}
+            r={2.4}
+            fill={previewColor}
+            opacity={Math.max(0.15, 0.7 - i * 0.04)}
+          />
+        ))}
+
+      {/* projectile trail */}
+      {trail.length > 1 && (
+        <Polyline
+          points={trailPoints}
+          fill="none"
+          stroke={theme.shellGlow}
+          strokeWidth={3}
+          strokeLinecap="round"
+          opacity={0.5}
+        />
+      )}
+
+      {projectile && (
+        <G>
+          <Circle cx={projectile.x} cy={projectile.y} r={11} fill={theme.shellGlow} opacity={0.35} />
+          <Circle cx={projectile.x} cy={projectile.y} r={5} fill={theme.shell} />
+        </G>
+      )}
+
+      {explosion && explosion.progress < 1 && (
+        <G>
+          <Circle
+            cx={explosion.x}
+            cy={explosion.y}
+            r={10 + explosion.progress * 70}
+            fill="url(#boom)"
+            opacity={1 - explosion.progress}
+          />
+          <Circle
+            cx={explosion.x}
+            cy={explosion.y}
+            r={6 + explosion.progress * 78}
+            fill="none"
+            stroke={theme.shellGlow}
+            strokeWidth={2.5}
+            opacity={(1 - explosion.progress) * 0.8}
+          />
+        </G>
+      )}
+    </Svg>
+  );
+}
+
+export const GameCanvas = React.memo(GameCanvasBase);
