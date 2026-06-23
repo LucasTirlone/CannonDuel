@@ -118,27 +118,10 @@ function addMountain(g: BlockGrid, t: Terrain, cx: number, halfWidthPx: number, 
 }
 
 /**
- * Populate destructible mountains across the battlefield. These are the only
- * obstacles: rocky mounds the player must arc over or tunnel through. Cannons
- * sit near x=0.1w and x=0.9w, so mountains stay in the central span and the
- * damage they take is permanent for the round.
+ * Battlefield obstacles are disabled: no mountains or other structures are
+ * placed, leaving an open terrain. The destructible-block engine remains
+ * available for future use.
  */
-export function populateStructures(g: BlockGrid, t: Terrain): void {
-  const w = t.width;
-
-  // 2-3 mountains spread across the central battlefield.
-  const count = 2 + (Math.random() < 0.5 ? 1 : 0);
-  const used: number[] = [];
-  let placed = 0;
-  let guard = 0;
-  while (placed < count && guard < 40) {
-    guard++;
-    const cx = w * (0.28 + Math.random() * 0.44); // 0.28w .. 0.72w
-    if (used.some((u) => Math.abs(u - cx) < w * 0.14)) continue;
-    used.push(cx);
-    const halfWidth = w * (0.05 + Math.random() * 0.035);
-    const peak = t.height * (0.18 + Math.random() * 0.1);
-    addMountain(g, t, cx, halfWidth, peak);
-    placed++;
-  }
+export function populateStructures(_g: BlockGrid, _t: Terrain): void {
+  // Intentionally empty — no grey obstacles in the battlefield.
 }
