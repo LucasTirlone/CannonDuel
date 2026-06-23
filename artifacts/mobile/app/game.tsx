@@ -549,7 +549,7 @@ export default function GameScreen() {
       0,
       90,
     );
-    setAim({ angleDeg: Math.round(angle), power });
+    setAim({ angleDeg: angle, power });
   }, []);
 
   const pan = useMemo(
@@ -568,7 +568,10 @@ export default function GameScreen() {
 
   const adjustAngle = (delta: number) => {
     if (Platform.OS !== "web") Haptics.selectionAsync();
-    setAim((a) => ({ ...a, angleDeg: clamp(a.angleDeg + delta, 0, 90) }));
+    setAim((a) => ({
+      ...a,
+      angleDeg: clamp(Math.round(a.angleDeg) + delta, 0, 90),
+    }));
   };
   const adjustPower = (delta: number) => {
     if (Platform.OS !== "web") Haptics.selectionAsync();
@@ -718,7 +721,7 @@ export default function GameScreen() {
             <Stepper
               icon="navigate-outline"
               label="Ângulo"
-              value={`${aim.angleDeg}°`}
+              value={`${Math.round(aim.angleDeg)}°`}
               onDec={() => adjustAngle(-1)}
               onInc={() => adjustAngle(1)}
             />
