@@ -7,6 +7,7 @@ import React, { useCallback, useState } from "react";
 import {
   Platform,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   useWindowDimensions,
@@ -79,6 +80,10 @@ export default function MenuScreen() {
   const ridge1 = ridgePath(width, height, 0.82, 0.05, 1.2);
   const ridge2 = ridgePath(width, height, 0.9, 0.04, 3.7);
 
+  // Short viewports (phone in landscape) need a compact title so the
+  // mode/start buttons stay reachable.
+  const compact = height < 560;
+
   return (
     <View style={styles.root}>
       <StatusBar style="light" />
@@ -115,13 +120,22 @@ export default function MenuScreen() {
         <Path d={ridge2} fill={theme.hillMid} />
       </Svg>
 
-      <View style={[styles.content, { paddingTop: topPad + 24, paddingBottom: bottomPad + 24 }]}>
+      <ScrollView
+        style={styles.scroll}
+        contentContainerStyle={[
+          styles.content,
+          { paddingTop: topPad + (compact ? 14 : 24), paddingBottom: bottomPad + 24 },
+        ]}
+        showsVerticalScrollIndicator={false}
+      >
         <Animated.View entering={FadeInDown.duration(600)} style={styles.titleWrap}>
           <Text style={styles.kicker}>ARTILLERY DUEL</Text>
-          <Text style={styles.title}>BANG</Text>
-          <Text style={styles.subtitle}>
-            Calcule o ângulo, a força e o vento. Acerte primeiro.
-          </Text>
+          <Text style={[styles.title, compact && styles.titleCompact]}>BANG</Text>
+          {!compact && (
+            <Text style={styles.subtitle}>
+              Calcule o ângulo, a força e o vento. Acerte primeiro.
+            </Text>
+          )}
         </Animated.View>
 
         <View style={styles.bottomBlock}>
@@ -213,7 +227,7 @@ export default function MenuScreen() {
             </Animated.Text>
           )}
         </View>
-      </View>
+      </ScrollView>
     </View>
   );
 }
@@ -253,10 +267,12 @@ function ModeCard({
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: theme.bg },
+  scroll: { flex: 1 },
   content: {
-    flex: 1,
+    flexGrow: 1,
     paddingHorizontal: 22,
     justifyContent: "space-between",
+    gap: 20,
   },
   titleWrap: { marginTop: 12 },
   kicker: {
@@ -271,6 +287,9 @@ const styles = StyleSheet.create({
     fontSize: 76,
     letterSpacing: 2,
     marginTop: 2,
+  },
+  titleCompact: {
+    fontSize: 44,
   },
   subtitle: {
     color: theme.muted,
