@@ -18,17 +18,19 @@ export function generateTerrain(width: number, height: number): Terrain {
   const w = Math.max(2, Math.ceil(width));
   const heights: number[] = new Array(w + 1);
 
-  const base = height * 0.62;
-  const amp = height * 0.16;
+  const base = height * 0.6;
+  const amp = height * 0.22;
 
   const p1 = Math.random() * Math.PI * 2;
   const p2 = Math.random() * Math.PI * 2;
   const p3 = Math.random() * Math.PI * 2;
-  const f1 = 0.006 + Math.random() * 0.006;
-  const f2 = 0.02 + Math.random() * 0.02;
-  const f3 = 0.05 + Math.random() * 0.04;
-  const a1 = 0.55 + Math.random() * 0.25;
-  const a2 = 0.22 + Math.random() * 0.15;
+  // Lower base frequencies so the battlefield reads as long, sweeping
+  // valleys and hills rather than tight bumps (especially in landscape).
+  const f1 = 0.004 + Math.random() * 0.004;
+  const f2 = 0.015 + Math.random() * 0.015;
+  const f3 = 0.045 + Math.random() * 0.035;
+  const a1 = 0.65 + Math.random() * 0.25;
+  const a2 = 0.26 + Math.random() * 0.15;
   const a3 = 0.1 + Math.random() * 0.1;
 
   for (let x = 0; x <= w; x++) {
@@ -37,7 +39,7 @@ export function generateTerrain(width: number, height: number): Terrain {
       Math.sin(x * f1 + p1) * amp * a1 +
       Math.sin(x * f2 + p2) * amp * a2 +
       Math.sin(x * f3 + p3) * amp * a3;
-    h = clamp(h, height * 0.34, height * 0.9);
+    h = clamp(h, height * 0.3, height * 0.92);
     heights[x] = h;
   }
 

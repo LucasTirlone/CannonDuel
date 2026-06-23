@@ -97,28 +97,6 @@ function rowAt(g: BlockGrid, y: number): number {
   return Math.floor(y / g.cell);
 }
 
-/** A thin, small tree: 1-cell trunk + a compact canopy. */
-function addTree(g: BlockGrid, t: Terrain, x: number): void {
-  const gy = groundYAt(t, x);
-  const c = colAt(g, x);
-  const trunkH = 2 + Math.floor(Math.random() * 2); // 2-3 cells, never tall
-  const baseR = rowAt(g, gy);
-  for (let i = 1; i <= trunkH; i++) {
-    setCell(g, c, baseR - i, "trunk");
-  }
-  // canopy: small blob radius ~1.6 cells centered above the trunk
-  const canopyCenterRow = baseR - trunkH - 1;
-  const rad = 1.6;
-  const rr = Math.ceil(rad);
-  for (let dr = -rr; dr <= rr; dr++) {
-    for (let dc = -rr; dc <= rr; dc++) {
-      if (Math.hypot(dc, dr * 1.05) <= rad) {
-        setCell(g, c + dc, canopyCenterRow + dr, "leaf");
-      }
-    }
-  }
-}
-
 /** A destructible rocky mound (mountain) sitting on the terrain. */
 function addMountain(g: BlockGrid, t: Terrain, cx: number, halfWidthPx: number, peakPx: number): void {
   const startX = cx - halfWidthPx;
@@ -140,34 +118,27 @@ function addMountain(g: BlockGrid, t: Terrain, cx: number, halfWidthPx: number, 
 }
 
 /**
- * Populate destructible structures: a couple of small thin trees and one or
- * two rocky mountains in the central battlefield. Cannons sit near x=0.1w and
- * x=0.9w, so structures avoid those zones.
+ * Populate destructible mountains across the battlefield. These are the only
+ * obstacles: rocky mounds the player must arc over or tunnel through. Cannons
+ * sit near x=0.1w and x=0.9w, so mountains stay in the central span and the
+ * damage they take is permanent for the round.
  */
 export function populateStructures(g: BlockGrid, t: Terrain): void {
   const w = t.width;
 
-  // Mountains in the central third (the obstacle to arc over or tunnel through).
-  const mountainCount = Math.random() < 0.45 ? 2 : 1;
-  if (mountainCount === 1) {
-    const cx = w * (0.42 + Math.random() * 0.16);
-    addMountain(g, t, cx, w * 0.07, t.height * (0.2 + Math.random() * 0.06));
-  } else {
-    addMountain(g, t, w * (0.32 + Math.random() * 0.05), w * 0.055, t.height * 0.17);
-    addMountain(g, t, w * (0.62 + Math.random() * 0.05), w * 0.06, t.height * 0.2);
-  }
-
-  // Small thin trees scattered, avoiding cannon pads and mountain centers.
-  const treeCount = 3 + Math.floor(Math.random() * 3); // 3-5
+  // 2-3 mountains spread across the central battlefield.
+  const count = 2 + (Math.random() < 0.5 ? 1 : 0);
+  const used: number[] = [];
   let placed = 0;
   let guard = 0;
-  const used: number[] = [];
-  while (placed < treeCount && guard < 60) {
+  while (placed < count && guard < 40) {
     guard++;
-    const x = w * (0.16 + Math.random() * 0.68);
-    if (used.some((u) => Math.abs(u - x) < w * 0.06)) continue;
-    used.push(x);
-    addTree(g, t, x);
+    const cx = w * (0.28 + Math.random() * 0.44); // 0.28w .. 0.72w
+    if (used.some((u) => Math.abs(u - cx) < w * 0.14)) continue;
+    used.push(cx);
+    const halfWidth = w * (0.05 + Math.random() * 0.035);
+    const peak = t.height * (0.18 + Math.random() * 0.1);
+    addMountain(g, t, cx, halfWidth, peak);
     placed++;
   }
 }

@@ -336,6 +336,7 @@ export default function GameScreen() {
       impact: Vec,
       outcome: "enemy" | "self" | "terrain" | "out",
       shooter: 0 | 1,
+      hitBlock: boolean,
     ) => {
       setPhase("resolving");
       phaseRef.current = "resolving";
@@ -386,7 +387,15 @@ export default function GameScreen() {
             ? theme.p1
             : theme.p2
           : theme.shellGlow;
-      setExplosion({ x: impact.x, y: impact.y, progress: 0, color });
+      // A clean hit on a mountain (no tank damage) gets a smaller "mini" burst.
+      const miniHit = hitBlock && dmgEnemy <= 0 && dmgSelf <= 0;
+      setExplosion({
+        x: impact.x,
+        y: impact.y,
+        progress: 0,
+        color,
+        scale: miniHit ? 0.5 : 1,
+      });
       playSfx("explosion");
 
       if (Platform.OS !== "web") {
@@ -480,7 +489,7 @@ export default function GameScreen() {
       const loop = () => {
         i += ANIM_STEP;
         if (i >= pts.length) {
-          resolveImpact(sim.impact, sim.outcome, idx);
+          resolveImpact(sim.impact, sim.outcome, idx, !!sim.hitBlock);
           return;
         }
         setProjectile(pts[i] ?? null);

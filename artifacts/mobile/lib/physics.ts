@@ -25,6 +25,7 @@ export interface SimResult {
   points: Vec[];
   outcome: Outcome;
   impact: Vec;
+  hitBlock?: boolean;
 }
 
 function dist2(ax: number, ay: number, bx: number, by: number): number {
@@ -64,7 +65,12 @@ export function simulateShot(
       return { points, outcome: "out", impact: { x: px, y: py } };
     }
     if (blocks && solidAt(blocks, px, py)) {
-      return { points, outcome: "terrain", impact: { x: px, y: py } };
+      return {
+        points,
+        outcome: "terrain",
+        impact: { x: px, y: py },
+        hitBlock: true,
+      };
     }
     const gy = groundYAt(terrain, px);
     if (py >= gy) {

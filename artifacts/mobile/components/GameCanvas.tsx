@@ -45,6 +45,7 @@ export interface Explosion {
   y: number;
   progress: number;
   color: string;
+  scale?: number;
 }
 
 interface Props {
@@ -243,14 +244,14 @@ function GameCanvasBase({
           <Circle
             cx={explosion.x}
             cy={explosion.y}
-            r={10 + explosion.progress * 70}
+            r={(10 + explosion.progress * 70) * (explosion.scale ?? 1)}
             fill="url(#boom)"
             opacity={1 - explosion.progress}
           />
           <Circle
             cx={explosion.x}
             cy={explosion.y}
-            r={6 + explosion.progress * 78}
+            r={(6 + explosion.progress * 78) * (explosion.scale ?? 1)}
             fill="none"
             stroke={theme.shellGlow}
             strokeWidth={2.5}
