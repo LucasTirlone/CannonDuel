@@ -1,0 +1,1 @@
+- [Bang Artillery mobile artifact](bang-artillery-mobile.md) — Expo/RN game at artifacts/mobile: workflow-only start, landscape lock is native-only, ref-based game loop, idempotent BGM, per-match scoring.

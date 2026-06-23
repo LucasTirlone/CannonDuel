@@ -1,5 +1,6 @@
 import { GRAVITY, SIM_DT, SIM_MAX_T, WIND_ACCEL } from "@/constants/game";
 
+import { BlockGrid, solidAt } from "./blocks";
 import { groundYAt, Terrain, Vec } from "./terrain";
 
 export interface Target {
@@ -17,6 +18,7 @@ export interface SimOpts {
   enemy: Target;
   width: number;
   height: number;
+  blocks?: BlockGrid | null;
 }
 
 export interface SimResult {
@@ -36,7 +38,7 @@ export function simulateShot(
   velocity: Vec,
   opts: SimOpts,
 ): SimResult {
-  const { terrain, wind, self, enemy, width, height } = opts;
+  const { terrain, wind, self, enemy, width, height, blocks } = opts;
   let px = origin.x;
   let py = origin.y;
   let vx = velocity.x;
@@ -61,6 +63,9 @@ export function simulateShot(
     if (px < -20 || px > width + 20 || py > height + 40) {
       return { points, outcome: "out", impact: { x: px, y: py } };
     }
+    if (blocks && solidAt(blocks, px, py)) {
+      return { points, outcome: "terrain", impact: { x: px, y: py } };
+    }
     const gy = groundYAt(terrain, px);
     if (py >= gy) {
       return { points, outcome: "terrain", impact: { x: px, y: gy } };
@@ -68,33 +73,4 @@ export function simulateShot(
   }
 
   return { points, outcome: "out", impact: { x: px, y: py } };
-}
-
-/** Short trajectory used for the on-screen aiming guide. */
-export function previewShot(
-  origin: Vec,
-  velocity: Vec,
-  opts: SimOpts,
-  steps: number,
-): Vec[] {
-  const { terrain, wind, width, height } = opts;
-  let px = origin.x;
-  let py = origin.y;
-  let vx = velocity.x;
-  let vy = velocity.y;
-  const windA = wind * WIND_ACCEL;
-  const out: Vec[] = [];
-  const subPerStep = 6;
-  for (let s = 0; s < steps; s++) {
-    for (let k = 0; k < subPerStep; k++) {
-      vx += windA * SIM_DT;
-      vy += GRAVITY * SIM_DT;
-      px += vx * SIM_DT;
-      py += vy * SIM_DT;
-    }
-    out.push({ x: px, y: py });
-    if (px < -20 || px > width + 20 || py > height + 40) break;
-    if (py >= groundYAt(terrain, px)) break;
-  }
-  return out;
 }

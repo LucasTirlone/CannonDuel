@@ -1,8 +1,37 @@
 uploads = []
-outputs = []
 
 [[generated]]
 id = "gGI-sTf0YAA4db3qf_r8z"
 uri = "file://artifacts/mobile/assets/images/icon.png"
 type = "image"
 title = "artillery game app icon"
+
+[[outputs]]
+id = "bxoP0sj_quwiY0c9SnCcu"
+uri = "file://artifacts/mobile/assets/audio/fire.mp3"
+type = "audio"
+title = "cannon fire"
+
+[[outputs]]
+id = "4_ygu9obgBs3aNNF7tr8O"
+uri = "file://artifacts/mobile/assets/audio/explosion.mp3"
+type = "audio"
+title = "explosion boom"
+
+[[outputs]]
+id = "sLOFMa8f5Osn_lF3hRTCL"
+uri = "file://artifacts/mobile/assets/audio/win.mp3"
+type = "audio"
+title = "victory jingle"
+
+[[outputs]]
+id = "IVN7X-9IQZ2YkPoK3SqUp"
+uri = "file://artifacts/mobile/assets/audio/music.mp3"
+type = "audio"
+title = "duel theme loop"
+
+[[outputs]]
+id = "hLjlrixWzL2myiGVU5Jmi"
+uri = "file://artifacts/mobile/assets/audio/tap.mp3"
+type = "audio"
+title = "ui tap"

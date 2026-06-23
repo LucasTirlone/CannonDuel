@@ -39,7 +39,24 @@ import {
 } from "@/constants/game";
 import { theme } from "@/constants/theme";
 import { Difficulty, planAIShot } from "@/lib/ai";
-import { previewShot, simulateShot, SimOpts, Target } from "@/lib/physics";
+import {
+  initAudio,
+  isMuted,
+  playSfx,
+  setMuted as setAudioMuted,
+  startMusic,
+  stopMusic,
+} from "@/lib/audio";
+import {
+  BLOCK_BLAST_RADIUS,
+  BlockGrid,
+  blockRects,
+  BlockRect,
+  createBlockGrid,
+  damageBlocks,
+  populateStructures,
+} from "@/lib/blocks";
+import { simulateShot, SimOpts, Target } from "@/lib/physics";
 import { recordGame } from "@/lib/storage";
 import {
   craterAt,
@@ -51,7 +68,13 @@ import {
   Vec,
 } from "@/lib/terrain";
 
-type Phase = "aiming" | "firing" | "resolving" | "cpuThinking" | "gameover";
+type Phase =
+  | "aiming"
+  | "firing"
+  | "resolving"
+  | "cpuThinking"
+  | "roundover"
+  | "gameover";
 
 interface PlayerState {
   x: number;
@@ -97,7 +120,11 @@ function randomWind(): number {
 export default function GameScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const params = useLocalSearchParams<{ mode?: string; difficulty?: string }>();
+  const params = useLocalSearchParams<{
+    mode?: string;
+    difficulty?: string;
+    bestOf?: string;
+  }>();
   const mode: "cpu" | "2p" = params.mode === "2p" ? "2p" : "cpu";
   const difficulty: Difficulty =
     params.difficulty === "easy"
@@ -105,9 +132,12 @@ export default function GameScreen() {
       : params.difficulty === "hard"
         ? "hard"
         : "medium";
+  const bestOf = params.bestOf === "5" ? 5 : 3;
+  const needed = Math.floor(bestOf / 2) + 1;
 
   const [dims, setDims] = useState<{ w: number; h: number } | null>(null);
   const [terrain, setTerrain] = useState<Terrain | null>(null);
+  const [blocks, setBlocks] = useState<BlockGrid | null>(null);
   const [players, setPlayers] = useState<PlayerState[]>([]);
   const [turn, setTurn] = useState<0 | 1>(0);
   const [phase, setPhase] = useState<Phase>("aiming");
@@ -116,28 +146,36 @@ export default function GameScreen() {
   const [projectile, setProjectile] = useState<Vec | null>(null);
   const [trail, setTrail] = useState<Vec[]>([]);
   const [explosion, setExplosion] = useState<Explosion | null>(null);
-  const [winner, setWinner] = useState<0 | 1 | null>(null);
-  const [, setTerrainVersion] = useState(0);
+  const [scores, setScores] = useState<[number, number]>([0, 0]);
+  const [round, setRound] = useState(1);
+  const [roundWinner, setRoundWinner] = useState<0 | 1 | null>(null);
+  const [matchWinner, setMatchWinner] = useState<0 | 1 | null>(null);
+  const [muted, setMutedState] = useState(false);
+  const [, setRenderTick] = useState(0);
 
   // Refs to avoid stale closures inside RAF / PanResponder.
   const terrainRef = useRef<Terrain | null>(null);
+  const blocksRef = useRef<BlockGrid | null>(null);
   const playersRef = useRef<PlayerState[]>([]);
   const turnRef = useRef<0 | 1>(0);
   const phaseRef = useRef<Phase>("aiming");
   const windRef = useRef(0);
   const aimRef = useRef<Aim>(aim);
   const dimsRef = useRef<{ w: number; h: number } | null>(null);
+  const scoresRef = useRef<[number, number]>([0, 0]);
   const rafRef = useRef<number | null>(null);
   const boomRafRef = useRef<number | null>(null);
   const timeoutsRef = useRef<ReturnType<typeof setTimeout>[]>([]);
 
   terrainRef.current = terrain;
+  blocksRef.current = blocks;
   playersRef.current = players;
   turnRef.current = turn;
   phaseRef.current = phase;
   windRef.current = wind;
   aimRef.current = aim;
   dimsRef.current = dims;
+  scoresRef.current = scores;
 
   const p1Label = mode === "cpu" ? "Você" : "Jogador 1";
   const p2Label = mode === "cpu" ? "CPU" : "Jogador 2";
@@ -171,16 +209,20 @@ export default function GameScreen() {
     return [make(leftX, 1), make(rightX, -1)];
   }, []);
 
-  const startMatch = useCallback(
+  // Build one round (fresh terrain + structures), keeping the match score.
+  const startRound = useCallback(
     (w: number, h: number) => {
       clearTimers();
       const t = generateTerrain(w, h);
+      const grid = createBlockGrid(w, h);
+      populateStructures(grid, t);
       const ps = placePlayers(t);
       setTerrain(t);
+      setBlocks(grid);
       setPlayers(ps);
       setTurn(0);
       turnRef.current = 0;
-      setWinner(null);
+      setRoundWinner(null);
       setProjectile(null);
       setTrail([]);
       setExplosion(null);
@@ -188,8 +230,21 @@ export default function GameScreen() {
       setAim({ angleDeg: 45, power: 0.55 });
       setPhase("aiming");
       phaseRef.current = "aiming";
+      setRenderTick((v) => v + 1);
     },
     [clearTimers, placePlayers],
+  );
+
+  // Start a brand-new match (reset scores).
+  const startMatch = useCallback(
+    (w: number, h: number) => {
+      setScores([0, 0]);
+      scoresRef.current = [0, 0];
+      setRound(1);
+      setMatchWinner(null);
+      startRound(w, h);
+    },
+    [startRound],
   );
 
   const onLayout = useCallback(
@@ -205,16 +260,26 @@ export default function GameScreen() {
     [startMatch],
   );
 
+  // Audio lifecycle.
   useEffect(() => {
-    return () => clearTimers();
+    initAudio();
+    setMutedState(isMuted());
+    startMusic();
+    return () => {
+      stopMusic();
+      clearTimers();
+    };
   }, [clearTimers]);
 
-  const settleTanks = useCallback((t: Terrain, ps: PlayerState[]): PlayerState[] => {
-    return ps.map((p) => {
-      const baseY = groundYAt(t, p.x);
-      return { ...p, baseY, y: baseY - TANK_R * 0.85 };
-    });
-  }, []);
+  const settleTanks = useCallback(
+    (t: Terrain, ps: PlayerState[]): PlayerState[] => {
+      return ps.map((p) => {
+        const baseY = groundYAt(t, p.x);
+        return { ...p, baseY, y: baseY - TANK_R * 0.85 };
+      });
+    },
+    [],
+  );
 
   const nextTurn = useCallback(
     (justPlayed: 0 | 1) => {
@@ -237,6 +302,35 @@ export default function GameScreen() {
     [mode, schedule],
   );
 
+  const finishRound = useCallback(
+    (loser: 0 | 1) => {
+      const win: 0 | 1 = loser === 0 ? 1 : 0;
+      const next: [number, number] = [...scoresRef.current];
+      next[win] += 1;
+      scoresRef.current = next;
+      setScores(next);
+
+      if (next[win] >= needed) {
+        setMatchWinner(win);
+        setPhase("gameover");
+        phaseRef.current = "gameover";
+        recordGame(mode, win === 0);
+        playSfx("win");
+        if (Platform.OS !== "web") {
+          Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+        }
+      } else {
+        setRoundWinner(win);
+        setPhase("roundover");
+        phaseRef.current = "roundover";
+        if (Platform.OS !== "web") {
+          Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
+        }
+      }
+    },
+    [mode, needed],
+  );
+
   const resolveImpact = useCallback(
     (
       impact: Vec,
@@ -249,10 +343,19 @@ export default function GameScreen() {
       setTrail([]);
 
       const t = terrainRef.current;
-      if (t) {
-        craterAt(t, impact.x, CRATER_RADIUS, CRATER_DEPTH);
-        setTerrainVersion((v) => v + 1);
+      const grid = blocksRef.current;
+      if (grid) {
+        damageBlocks(grid, impact.x, impact.y, BLOCK_BLAST_RADIUS);
       }
+      if (t) {
+        // Only carve the ground when the blast happened at/near ground level,
+        // so a hit high on a tree/mountain does not dig the soil far below.
+        const gy = groundYAt(t, impact.x);
+        if (impact.y >= gy - 10) {
+          craterAt(t, impact.x, CRATER_RADIUS, CRATER_DEPTH);
+        }
+      }
+      setRenderTick((v) => v + 1);
 
       const enemyIdx: 0 | 1 = shooter === 0 ? 1 : 0;
       const ps = playersRef.current;
@@ -284,6 +387,7 @@ export default function GameScreen() {
             : theme.p2
           : theme.shellGlow;
       setExplosion({ x: impact.x, y: impact.y, progress: 0, color });
+      playSfx("explosion");
 
       if (Platform.OS !== "web") {
         if (dmgEnemy > 0) {
@@ -323,23 +427,14 @@ export default function GameScreen() {
         const cur = playersRef.current;
         const loser = cur.findIndex((p) => p.hp <= 0);
         if (loser !== -1) {
-          const win: 0 | 1 = loser === 0 ? 1 : 0;
-          setWinner(win);
-          setPhase("gameover");
-          phaseRef.current = "gameover";
-          recordGame(mode, win === 0);
-          if (Platform.OS !== "web") {
-            Haptics.notificationAsync(
-              Haptics.NotificationFeedbackType.Success,
-            );
-          }
+          finishRound(loser as 0 | 1);
         } else {
           nextTurn(shooter);
         }
       }, 720);
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [mode, nextTurn, settleTanks, schedule],
+    [finishRound, nextTurn, settleTanks, schedule],
   );
 
   const fire = useCallback(
@@ -349,6 +444,9 @@ export default function GameScreen() {
       if (!t || !d) return;
       if (phaseRef.current !== "aiming" && phaseRef.current !== "cpuThinking")
         return;
+
+      // Cover web autoplay: a human fire is a user gesture.
+      startMusic();
 
       const idx = turnRef.current;
       const enemyIdx: 0 | 1 = idx === 0 ? 1 : 0;
@@ -366,11 +464,13 @@ export default function GameScreen() {
         enemy: targetOf(enemy),
         width: d.w,
         height: d.h,
+        blocks: blocksRef.current,
       };
       const sim = simulateShot(origin, velocity, opts);
 
       setPhase("firing");
       phaseRef.current = "firing";
+      playSfx("fire");
       if (Platform.OS !== "web") {
         Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
       }
@@ -414,6 +514,7 @@ export default function GameScreen() {
       enemy: targetOf(human),
       width: d.w,
       height: d.h,
+      blocks: blocksRef.current,
     };
     const solution = planAIShot(
       (angleDeg) => muzzleOf(cpu, angleDeg),
@@ -428,8 +529,7 @@ export default function GameScreen() {
   }, [difficulty, fire, schedule]);
 
   // ---- aiming input (drag) ----
-  const isHumanTurn =
-    phase === "aiming" && (mode === "2p" || turn === 0);
+  const isHumanTurn = phase === "aiming" && (mode === "2p" || turn === 0);
 
   const updateAimFromDrag = useCallback((dx: number, dy: number) => {
     const len = Math.hypot(dx, dy);
@@ -465,11 +565,24 @@ export default function GameScreen() {
     setAim((a) => ({ ...a, power: clamp(a.power + delta, MIN_POWER, 1) }));
   };
 
+  const toggleMute = () => {
+    const m = !muted;
+    setMutedState(m);
+    setAudioMuted(m);
+    if (Platform.OS !== "web") Haptics.selectionAsync();
+  };
+
   // ---- derived render data ----
   const tPath = useMemo(
     () => (terrain ? terrainPath(terrain) : ""),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [terrain, terrain?.version],
+  );
+
+  const blockList: BlockRect[] = useMemo(
+    () => (blocks ? blockRects(blocks) : []),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [blocks, blocks?.version],
   );
 
   const hills = useMemo(() => {
@@ -503,25 +616,6 @@ export default function GameScreen() {
     }));
   }, [players, turn, aim.angleDeg, phase]);
 
-  const preview = useMemo(() => {
-    if (!terrain || !dims || players.length < 2) return null;
-    if (phase !== "aiming") return null;
-    const shooter = players[turn];
-    const enemy = players[turn === 0 ? 1 : 0];
-    if (!shooter || !enemy) return null;
-    const origin = muzzleOf(shooter, aim.angleDeg);
-    const velocity = aimToVelocity(aim.angleDeg, aim.power, shooter.facing);
-    const opts: SimOpts = {
-      terrain,
-      wind,
-      self: targetOf(shooter),
-      enemy: targetOf(enemy),
-      width: dims.w,
-      height: dims.h,
-    };
-    return previewShot(origin, velocity, opts, 14);
-  }, [terrain, dims, players, turn, aim, wind, phase]);
-
   const turnColor = turn === 0 ? theme.p1 : theme.p2;
   const topPad = Platform.OS === "web" ? 67 : insets.top;
   const bottomPad = Platform.OS === "web" ? 34 : insets.bottom;
@@ -534,7 +628,7 @@ export default function GameScreen() {
 
   return (
     <View style={styles.root} onLayout={onLayout}>
-      <StatusBar style="light" />
+      <StatusBar style="light" hidden />
 
       {dims && terrain && (
         <GameCanvas
@@ -546,17 +640,16 @@ export default function GameScreen() {
           sun={{ x: dims.w * 0.5, y: dims.h * 0.34 }}
           stars={stars}
           players={canvasPlayers}
+          blocks={blockList}
           projectile={projectile}
           trail={trail}
-          preview={preview}
-          previewColor={turnColor}
           explosion={explosion}
         />
       )}
 
       {/* drag aim layer */}
       <View
-        style={[styles.dragLayer, { bottom: 150 + bottomPad }]}
+        style={[styles.dragLayer, { bottom: 132 + bottomPad }]}
         {...pan.panHandlers}
         pointerEvents={isHumanTurn ? "auto" : "none"}
       />
@@ -565,13 +658,15 @@ export default function GameScreen() {
       <View style={[styles.hud, { paddingTop: topPad + 8 }]} pointerEvents="box-none">
         <View style={styles.hudRow}>
           <HealthBar label={p1Label} hp={players[0]?.hp ?? MAX_HP} color={theme.p1} align="left" />
-          <Pressable
-            onPress={() => router.replace("/")}
-            style={styles.iconBtn}
-            hitSlop={10}
-          >
-            <Ionicons name="close" size={20} color={theme.text} />
-          </Pressable>
+          <View style={styles.hudCenter}>
+            <Scoreboard
+              s0={scores[0]}
+              s1={scores[1]}
+              needed={needed}
+              bestOf={bestOf}
+              round={round}
+            />
+          </View>
           <HealthBar label={p2Label} hp={players[1]?.hp ?? MAX_HP} color={theme.p2} align="right" />
         </View>
 
@@ -583,6 +678,22 @@ export default function GameScreen() {
               <Text style={styles.turnText}>{banner}</Text>
             </View>
           )}
+          <View style={styles.topBtns}>
+            <Pressable onPress={toggleMute} style={styles.iconBtn} hitSlop={10}>
+              <Ionicons
+                name={muted ? "volume-mute" : "volume-high"}
+                size={18}
+                color={theme.text}
+              />
+            </Pressable>
+            <Pressable
+              onPress={() => router.replace("/")}
+              style={styles.iconBtn}
+              hitSlop={10}
+            >
+              <Ionicons name="close" size={18} color={theme.text} />
+            </Pressable>
+          </View>
         </View>
       </View>
 
@@ -590,7 +701,7 @@ export default function GameScreen() {
       {isHumanTurn && (
         <Animated.View
           entering={FadeInUp.duration(250)}
-          style={[styles.controls, { paddingBottom: bottomPad + 12 }]}
+          style={[styles.controls, { paddingBottom: bottomPad + 10 }]}
           pointerEvents="box-none"
         >
           <View style={styles.steppers}>
@@ -608,41 +719,83 @@ export default function GameScreen() {
               onDec={() => adjustPower(-0.02)}
               onInc={() => adjustPower(0.02)}
             />
-          </View>
-
-          <Pressable
-            onPress={() => fire(aim.angleDeg, aim.power)}
-            style={({ pressed }) => [styles.fireBtn, pressed && { transform: [{ scale: 0.98 }] }]}
-          >
-            <LinearGradient
-              colors={[turnColor, turn === 0 ? "#2bb6c9" : "#e07f24"]}
-              start={{ x: 0, y: 0 }}
-              end={{ x: 1, y: 1 }}
-              style={styles.fireGrad}
+            <Pressable
+              onPress={() => fire(aim.angleDeg, aim.power)}
+              style={({ pressed }) => [styles.fireBtn, pressed && { transform: [{ scale: 0.97 }] }]}
             >
-              <Ionicons name="flame" size={20} color="#06121a" />
-              <Text style={styles.fireText}>ATIRAR</Text>
-            </LinearGradient>
-          </Pressable>
+              <LinearGradient
+                colors={[turnColor, turn === 0 ? "#2bb6c9" : "#e07f24"]}
+                start={{ x: 0, y: 0 }}
+                end={{ x: 1, y: 1 }}
+                style={styles.fireGrad}
+              >
+                <Ionicons name="flame" size={20} color="#06121a" />
+                <Text style={styles.fireText}>ATIRAR</Text>
+              </LinearGradient>
+            </Pressable>
+          </View>
           <Text style={styles.hint}>Arraste na tela para mirar · ajuste e atire</Text>
         </Animated.View>
       )}
 
-      {/* gameover overlay */}
-      {phase === "gameover" && winner !== null && (
+      {/* round-over overlay (match continues) */}
+      {phase === "roundover" && roundWinner !== null && (
+        <Animated.View entering={FadeIn.duration(280)} style={styles.overlay}>
+          <View style={styles.overlayCard}>
+            <Ionicons
+              name="ribbon"
+              size={38}
+              color={roundWinner === 0 ? theme.p1 : theme.p2}
+            />
+            <Text style={styles.overlayKicker}>FIM DA RODADA {round}</Text>
+            <Text style={styles.overlayTitle}>
+              {(roundWinner === 0 ? p1Label : p2Label) + " venceu a rodada"}
+            </Text>
+            <Text style={styles.overlayScore}>
+              {p1Label} {scores[0]} — {scores[1]} {p2Label}
+            </Text>
+            <Pressable
+              onPress={() => {
+                if (dimsRef.current) {
+                  setRound((r) => r + 1);
+                  startRound(dimsRef.current.w, dimsRef.current.h);
+                }
+              }}
+              style={styles.againBtn}
+            >
+              <LinearGradient
+                colors={[theme.p1, "#2bb6c9"]}
+                start={{ x: 0, y: 0 }}
+                end={{ x: 1, y: 1 }}
+                style={styles.againGrad}
+              >
+                <Ionicons name="play" size={18} color="#06121a" />
+                <Text style={styles.againText}>Próxima rodada</Text>
+              </LinearGradient>
+            </Pressable>
+          </View>
+        </Animated.View>
+      )}
+
+      {/* match-over overlay */}
+      {phase === "gameover" && matchWinner !== null && (
         <Animated.View entering={FadeIn.duration(300)} style={styles.overlay}>
           <View style={styles.overlayCard}>
             <Ionicons
               name="trophy"
               size={42}
-              color={winner === 0 ? theme.p1 : theme.p2}
+              color={matchWinner === 0 ? theme.p1 : theme.p2}
             />
+            <Text style={styles.overlayKicker}>MELHOR DE {bestOf}</Text>
             <Text style={styles.overlayTitle}>
               {mode === "cpu"
-                ? winner === 0
-                  ? "Você venceu!"
-                  : "A CPU venceu"
-                : `${winner === 0 ? p1Label : p2Label} venceu!`}
+                ? matchWinner === 0
+                  ? "Você venceu o duelo!"
+                  : "A CPU venceu o duelo"
+                : `${matchWinner === 0 ? p1Label : p2Label} venceu o duelo!`}
+            </Text>
+            <Text style={styles.overlayScore}>
+              {p1Label} {scores[0]} — {scores[1]} {p2Label}
             </Text>
             <Pressable
               onPress={() => {
@@ -668,6 +821,54 @@ export default function GameScreen() {
           </View>
         </Animated.View>
       )}
+    </View>
+  );
+}
+
+function Scoreboard({
+  s0,
+  s1,
+  needed,
+  bestOf,
+  round,
+}: {
+  s0: number;
+  s1: number;
+  needed: number;
+  bestOf: number;
+  round: number;
+}) {
+  return (
+    <View style={styles.scoreboard}>
+      <View style={styles.scoreRow}>
+        <Pips count={needed} filled={s0} color={theme.p1} />
+        <Text style={styles.scoreNum}>
+          {s0}
+          <Text style={styles.scoreDash}> · </Text>
+          {s1}
+        </Text>
+        <Pips count={needed} filled={s1} color={theme.p2} />
+      </View>
+      <Text style={styles.scoreMeta}>
+        Melhor de {bestOf} · Rodada {round}
+      </Text>
+    </View>
+  );
+}
+
+function Pips({ count, filled, color }: { count: number; filled: number; color: string }) {
+  return (
+    <View style={styles.pips}>
+      {Array.from({ length: count }).map((_, i) => (
+        <View
+          key={i}
+          style={[
+            styles.pip,
+            { borderColor: color },
+            i < filled && { backgroundColor: color },
+          ]}
+        />
+      ))}
     </View>
   );
 }
@@ -721,7 +922,7 @@ function WindIndicator({ wind }: { wind: number }) {
             key={i}
             style={[
               styles.windBar,
-              { backgroundColor: i < bars ? theme.shellGlow : theme.track },
+              i < bars && { backgroundColor: theme.shellGlow, opacity: 1 },
             ]}
           />
         ))}
@@ -745,16 +946,16 @@ function Stepper({
 }) {
   return (
     <View style={styles.stepper}>
-      <View style={styles.stepperHeader}>
+      <View style={styles.stepperHead}>
         <Ionicons name={icon} size={13} color={theme.muted} />
         <Text style={styles.stepperLabel}>{label}</Text>
       </View>
-      <View style={styles.stepperRow}>
-        <Pressable onPress={onDec} style={styles.stepBtn} hitSlop={8}>
+      <View style={styles.stepperBody}>
+        <Pressable onPress={onDec} style={styles.stepBtn} hitSlop={6}>
           <Ionicons name="remove" size={18} color={theme.text} />
         </Pressable>
         <Text style={styles.stepValue}>{value}</Text>
-        <Pressable onPress={onInc} style={styles.stepBtn} hitSlop={8}>
+        <Pressable onPress={onInc} style={styles.stepBtn} hitSlop={6}>
           <Ionicons name="add" size={18} color={theme.text} />
         </Pressable>
       </View>
@@ -764,51 +965,68 @@ function Stepper({
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: theme.bg },
-  dragLayer: { position: "absolute", top: 0, left: 0, right: 0 },
-  hud: {
-    position: "absolute",
-    top: 0,
-    left: 0,
-    right: 0,
-    paddingHorizontal: 14,
-  },
+  dragLayer: { position: "absolute", left: 0, right: 0, top: 0 },
+
+  hud: { position: "absolute", left: 0, right: 0, top: 0, paddingHorizontal: 14 },
   hudRow: {
     flexDirection: "row",
     alignItems: "flex-start",
     justifyContent: "space-between",
+    gap: 8,
   },
+  hudCenter: { flex: 1, alignItems: "center" },
   iconBtn: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    alignItems: "center",
+    justifyContent: "center",
     backgroundColor: theme.card,
     borderWidth: 1,
     borderColor: theme.cardBorder,
-    alignItems: "center",
-    justifyContent: "center",
-    marginTop: 4,
   },
-  hpWrap: { width: 120, gap: 4 },
-  hpLabel: { color: theme.text, fontFamily: "Inter_600SemiBold", fontSize: 13 },
+
+  hpWrap: { width: 92, gap: 4 },
+  hpLabel: { color: theme.text, fontFamily: "Inter_600SemiBold", fontSize: 12 },
   hpTrack: {
-    height: 9,
-    borderRadius: 6,
+    height: 8,
+    borderRadius: 4,
     backgroundColor: theme.track,
     overflow: "hidden",
   },
-  hpFill: { height: "100%", borderRadius: 6 },
+  hpFill: { height: "100%", borderRadius: 4 },
+
+  scoreboard: { alignItems: "center", gap: 3 },
+  scoreRow: { flexDirection: "row", alignItems: "center", gap: 8 },
+  scoreNum: {
+    color: theme.text,
+    fontFamily: "Inter_700Bold",
+    fontSize: 17,
+  },
+  scoreDash: { color: theme.muted, fontFamily: "Inter_500Medium" },
+  scoreMeta: { color: theme.muted, fontFamily: "Inter_400Regular", fontSize: 10 },
+  pips: { flexDirection: "row", gap: 3 },
+  pip: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    borderWidth: 1.5,
+  },
+
   windWrap: {
-    marginTop: 12,
+    flexDirection: "row",
     alignItems: "center",
+    justifyContent: "center",
     gap: 8,
+    marginTop: 8,
   },
   windPill: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 7,
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderRadius: 20,
+    gap: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 12,
     backgroundColor: theme.card,
     borderWidth: 1,
     borderColor: theme.cardBorder,
@@ -816,122 +1034,144 @@ const styles = StyleSheet.create({
   windText: {
     color: theme.muted,
     fontFamily: "Inter_600SemiBold",
-    fontSize: 11,
+    fontSize: 10,
     letterSpacing: 1,
   },
-  windBars: { flexDirection: "row", gap: 3 },
-  windBar: { width: 4, height: 12, borderRadius: 2 },
+  windBars: { flexDirection: "row", gap: 2, alignItems: "flex-end" },
+  windBar: {
+    width: 3,
+    height: 10,
+    borderRadius: 1.5,
+    backgroundColor: theme.track,
+    opacity: 0.6,
+  },
   turnPill: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 7,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 18,
+    gap: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 12,
     backgroundColor: theme.card,
     borderWidth: 1,
   },
-  turnDot: { width: 8, height: 8, borderRadius: 4 },
-  turnText: { color: theme.text, fontFamily: "Inter_600SemiBold", fontSize: 13 },
+  turnDot: { width: 7, height: 7, borderRadius: 4 },
+  turnText: { color: theme.text, fontFamily: "Inter_600SemiBold", fontSize: 12 },
+  topBtns: { flexDirection: "row", gap: 6, position: "absolute", right: 0 },
+
   controls: {
     position: "absolute",
-    bottom: 0,
     left: 0,
     right: 0,
-    paddingHorizontal: 16,
-    gap: 10,
+    bottom: 0,
+    paddingHorizontal: 14,
+    gap: 6,
   },
-  steppers: { flexDirection: "row", gap: 10 },
+  steppers: { flexDirection: "row", gap: 10, alignItems: "stretch" },
   stepper: {
     flex: 1,
+    borderRadius: 16,
     backgroundColor: theme.card,
     borderWidth: 1,
     borderColor: theme.cardBorder,
-    borderRadius: 16,
     paddingVertical: 8,
     paddingHorizontal: 10,
-    gap: 6,
+    gap: 4,
   },
-  stepperHeader: { flexDirection: "row", alignItems: "center", gap: 5 },
-  stepperLabel: {
-    color: theme.muted,
-    fontFamily: "Inter_500Medium",
-    fontSize: 11,
-    letterSpacing: 0.5,
-  },
-  stepperRow: {
+  stepperHead: { flexDirection: "row", alignItems: "center", gap: 5 },
+  stepperLabel: { color: theme.muted, fontFamily: "Inter_500Medium", fontSize: 11 },
+  stepperBody: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
   },
   stepBtn: {
-    width: 34,
-    height: 34,
+    width: 30,
+    height: 30,
     borderRadius: 10,
-    backgroundColor: "rgba(255,255,255,0.08)",
     alignItems: "center",
     justifyContent: "center",
+    backgroundColor: "rgba(255,255,255,0.08)",
   },
   stepValue: {
     color: theme.text,
     fontFamily: "Inter_700Bold",
-    fontSize: 20,
-    minWidth: 56,
+    fontSize: 16,
+    minWidth: 52,
     textAlign: "center",
   },
-  fireBtn: { borderRadius: 16, overflow: "hidden" },
+  fireBtn: { borderRadius: 16, overflow: "hidden", width: 116 },
   fireGrad: {
+    flex: 1,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    gap: 9,
-    paddingVertical: 15,
+    gap: 6,
   },
   fireText: {
     color: "#06121a",
     fontFamily: "Inter_700Bold",
-    fontSize: 16,
-    letterSpacing: 2,
+    fontSize: 15,
+    letterSpacing: 1,
   },
   hint: {
     color: theme.muted,
     fontFamily: "Inter_400Regular",
-    fontSize: 12,
+    fontSize: 11,
     textAlign: "center",
   },
+
   overlay: {
     ...StyleSheet.absoluteFillObject,
-    backgroundColor: "rgba(5,8,22,0.72)",
+    backgroundColor: "rgba(5,8,22,0.74)",
     alignItems: "center",
     justifyContent: "center",
-    padding: 28,
+    padding: 24,
   },
   overlayCard: {
     width: "100%",
-    maxWidth: 340,
+    maxWidth: 360,
+    borderRadius: 24,
     backgroundColor: theme.cardSolid,
     borderWidth: 1,
     borderColor: theme.cardBorder,
-    borderRadius: 26,
-    padding: 26,
+    padding: 22,
     alignItems: "center",
-    gap: 14,
+    gap: 8,
+  },
+  overlayKicker: {
+    color: theme.shellGlow,
+    fontFamily: "Inter_600SemiBold",
+    fontSize: 11,
+    letterSpacing: 3,
+    marginTop: 2,
   },
   overlayTitle: {
     color: theme.text,
     fontFamily: "Inter_700Bold",
-    fontSize: 24,
+    fontSize: 21,
     textAlign: "center",
   },
-  againBtn: { width: "100%", borderRadius: 15, overflow: "hidden", marginTop: 6 },
+  overlayScore: {
+    color: theme.muted,
+    fontFamily: "Inter_500Medium",
+    fontSize: 14,
+    marginBottom: 4,
+  },
+  againBtn: { borderRadius: 14, overflow: "hidden", width: "100%", marginTop: 4 },
   againGrad: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
     gap: 8,
-    paddingVertical: 15,
+    paddingVertical: 14,
   },
-  againText: { color: "#06121a", fontFamily: "Inter_700Bold", fontSize: 16 },
-  menuBtn: { paddingVertical: 8 },
-  menuText: { color: theme.muted, fontFamily: "Inter_500Medium", fontSize: 15 },
+  againText: {
+    color: "#06121a",
+    fontFamily: "Inter_700Bold",
+    fontSize: 16,
+    letterSpacing: 1,
+  },
+  menuBtn: { paddingVertical: 10 },
+  menuText: { color: theme.muted, fontFamily: "Inter_500Medium", fontSize: 14 },
 });

@@ -18,11 +18,13 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Circle, Defs, Path, RadialGradient, Stop } from "react-native-svg";
 
 import { theme } from "@/constants/theme";
+import { initAudio, playSfx } from "@/lib/audio";
 import { Difficulty } from "@/lib/ai";
 import { loadStats, Stats } from "@/lib/storage";
 import { ridgePath } from "@/lib/terrain";
 
 type Mode = "cpu" | "2p";
+type BestOf = 3 | 5;
 
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 
@@ -38,6 +40,7 @@ export default function MenuScreen() {
   const { width, height } = useWindowDimensions();
   const [mode, setMode] = useState<Mode>("cpu");
   const [difficulty, setDifficulty] = useState<Difficulty>("medium");
+  const [bestOf, setBestOf] = useState<BestOf>(3);
   const [stats, setStats] = useState<Stats | null>(null);
 
   const topPad = Platform.OS === "web" ? 67 : insets.top;
@@ -46,6 +49,7 @@ export default function MenuScreen() {
   useFocusEffect(
     useCallback(() => {
       let active = true;
+      initAudio();
       loadStats().then((s) => {
         if (active) setStats(s);
       });
@@ -59,14 +63,16 @@ export default function MenuScreen() {
     if (Platform.OS !== "web") {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     }
+    playSfx("tap");
     router.push({
       pathname: "/game",
-      params: { mode, difficulty },
+      params: { mode, difficulty, bestOf: String(bestOf) },
     });
   };
 
   const select = (m: Mode) => {
     if (Platform.OS !== "web") Haptics.selectionAsync();
+    playSfx("tap");
     setMode(m);
   };
 
@@ -150,6 +156,7 @@ export default function MenuScreen() {
                     key={d.key}
                     onPress={() => {
                       if (Platform.OS !== "web") Haptics.selectionAsync();
+                      playSfx("tap");
                       setDifficulty(d.key);
                     }}
                     style={[styles.pill, on && styles.pillOn]}
@@ -162,6 +169,27 @@ export default function MenuScreen() {
               })}
             </Animated.View>
           )}
+
+          <View style={styles.diffRow}>
+            {([3, 5] as BestOf[]).map((b) => {
+              const on = bestOf === b;
+              return (
+                <Pressable
+                  key={b}
+                  onPress={() => {
+                    if (Platform.OS !== "web") Haptics.selectionAsync();
+                    playSfx("tap");
+                    setBestOf(b);
+                  }}
+                  style={[styles.pill, on && styles.pillOn]}
+                >
+                  <Text style={[styles.pillText, on && styles.pillTextOn]}>
+                    Melhor de {b}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
 
           <AnimatedPressable
             entering={FadeInDown.delay(220).duration(600)}

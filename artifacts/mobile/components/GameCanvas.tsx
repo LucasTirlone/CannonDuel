@@ -15,7 +15,19 @@ import Svg, {
 
 import { BARREL_LEN, TANK_R } from "@/constants/game";
 import { theme } from "@/constants/theme";
+import { BlockRect } from "@/lib/blocks";
 import { Vec } from "@/lib/terrain";
+
+const BLOCK_FILL: Record<BlockRect["kind"], string> = {
+  trunk: "#6e4a2c",
+  leaf: "#3fae5a",
+  rock: "#5b6577",
+};
+const BLOCK_TOP: Record<BlockRect["kind"], string> = {
+  trunk: "#875f3b",
+  leaf: "#54c46f",
+  rock: "#727d92",
+};
 
 export interface CanvasPlayer {
   x: number;
@@ -44,12 +56,40 @@ interface Props {
   sun: Vec;
   stars: { x: number; y: number; r: number; o: number }[];
   players: CanvasPlayer[];
+  blocks: BlockRect[];
   projectile: Vec | null;
   trail: Vec[];
-  preview: Vec[] | null;
-  previewColor: string;
   explosion: Explosion | null;
 }
+
+function BlocksLayerBase({ blocks }: { blocks: BlockRect[] }) {
+  return (
+    <G>
+      {blocks.map((b, i) => (
+        <G key={i}>
+          <Rect
+            x={b.x}
+            y={b.y}
+            width={b.w}
+            height={b.h}
+            rx={b.kind === "leaf" ? 3 : 1.5}
+            fill={BLOCK_FILL[b.kind]}
+          />
+          <Rect
+            x={b.x}
+            y={b.y}
+            width={b.w}
+            height={b.h * 0.4}
+            rx={b.kind === "leaf" ? 3 : 1.5}
+            fill={BLOCK_TOP[b.kind]}
+            opacity={0.55}
+          />
+        </G>
+      ))}
+    </G>
+  );
+}
+const BlocksLayer = React.memo(BlocksLayerBase);
 
 function Tank({ p }: { p: CanvasPlayer }) {
   const a = (p.aimAngle * Math.PI) / 180;
@@ -129,10 +169,9 @@ function GameCanvasBase({
   sun,
   stars,
   players,
+  blocks,
   projectile,
   trail,
-  preview,
-  previewColor,
   explosion,
 }: Props) {
   const trailPoints = trail.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(" ");
@@ -174,22 +213,11 @@ function GameCanvasBase({
 
       <Path d={terrainPathD} fill="url(#ground)" />
 
+      <BlocksLayer blocks={blocks} />
+
       {players.map((p, i) => (
         <Tank key={i} p={p} />
       ))}
-
-      {/* aiming guide */}
-      {preview &&
-        preview.map((pt, i) => (
-          <Circle
-            key={`pv${i}`}
-            cx={pt.x}
-            cy={pt.y}
-            r={2.4}
-            fill={previewColor}
-            opacity={Math.max(0.15, 0.7 - i * 0.04)}
-          />
-        ))}
 
       {/* projectile trail */}
       {trail.length > 1 && (
