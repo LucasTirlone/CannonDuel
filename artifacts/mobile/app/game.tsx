@@ -488,14 +488,15 @@ export default function GameScreen() {
       let i = 0;
       const loop = () => {
         i += ANIM_STEP;
-        if (i >= pts.length) {
+        const idxPt = Math.floor(i);
+        if (idxPt >= pts.length) {
           resolveImpact(sim.impact, sim.outcome, idx, !!sim.hitBlock);
           return;
         }
-        setProjectile(pts[i] ?? null);
-        const from = Math.max(0, i - 60);
+        setProjectile(pts[idxPt] ?? null);
+        const from = Math.max(0, idxPt - 60);
         const slice: Vec[] = [];
-        for (let k = from; k < i; k += 2) {
+        for (let k = from; k < idxPt; k += 2) {
           const pt = pts[k];
           if (pt) slice.push(pt);
         }
