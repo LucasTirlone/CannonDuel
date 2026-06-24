@@ -510,9 +510,9 @@ export default function GameScreen() {
           return;
         }
         setProjectile(pts[idxPt] ?? null);
-        const from = Math.max(0, idxPt - 60);
+        const from = Math.max(0, idxPt - 110);
         const slice: Vec[] = [];
-        for (let k = from; k < idxPt; k += 2) {
+        for (let k = from; k <= idxPt; k += 1) {
           const pt = pts[k];
           if (pt) slice.push(pt);
         }
@@ -1063,6 +1063,8 @@ function AimSlider({
 }) {
   const wRef = useRef(0);
   const startFrac = useRef(0);
+  const fractionRef = useRef(fraction);
+  fractionRef.current = fraction;
   const onChangeRef = useRef(onChange);
   onChangeRef.current = onChange;
 
@@ -1071,11 +1073,10 @@ function AimSlider({
       PanResponder.create({
         onStartShouldSetPanResponder: () => true,
         onMoveShouldSetPanResponder: () => true,
-        onPanResponderGrant: (e) => {
-          const w = wRef.current || 1;
-          const f = clamp(e.nativeEvent.locationX / w, 0, 1);
-          startFrac.current = f;
-          onChangeRef.current(f);
+        onPanResponderGrant: () => {
+          // Begin dragging from the slider's current value so a touch
+          // never snaps the thumb to where the finger landed.
+          startFrac.current = fractionRef.current;
         },
         onPanResponderMove: (_e, g) => {
           const w = wRef.current || 1;

@@ -12,7 +12,7 @@ export const DIRECT_DAMAGE = 50;
 export const SPLASH_RADIUS = 80;
 export const SPLASH_MAX = 38;
 
-export const ANIM_STEP = 0.5;
+export const ANIM_STEP = 1.5;
 export const SIM_DT = 1 / 90;
 export const SIM_MAX_T = 10;
 
