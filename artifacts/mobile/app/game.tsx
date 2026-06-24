@@ -1146,6 +1146,7 @@ const styles = StyleSheet.create({
     textTransform: "uppercase",
   },
   hpTrack: {
+    width: "100%",
     height: 8,
     borderRadius: 4,
     backgroundColor: theme.track,
