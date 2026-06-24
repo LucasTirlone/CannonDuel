@@ -937,9 +937,16 @@ function HealthBar({
   align: "left" | "right";
 }) {
   const pct = clamp(hp / MAX_HP, 0, 1);
+  const right = align === "right";
   return (
-    <View style={[styles.hpWrap, align === "right" && { alignItems: "flex-end" }]}>
-      <Text style={styles.hpLabel}>{label}</Text>
+    <View style={[styles.hpWrap, right && { alignItems: "flex-end" }]}>
+      <View style={[styles.hpHead, right && { flexDirection: "row-reverse" }]}>
+        <Text style={styles.hpLabel}>{label}</Text>
+        <View style={styles.hpTag}>
+          <Ionicons name="heart" size={9} color={color} />
+          <Text style={styles.hpTagText}>Vida</Text>
+        </View>
+      </View>
       <View style={styles.hpTrack}>
         <View
           style={[
@@ -947,7 +954,7 @@ function HealthBar({
             {
               width: `${pct * 100}%`,
               backgroundColor: color,
-              alignSelf: align === "right" ? "flex-end" : "flex-start",
+              alignSelf: right ? "flex-end" : "flex-start",
             },
           ]}
         />
@@ -1119,12 +1126,23 @@ const styles = StyleSheet.create({
     borderColor: theme.cardBorder,
   },
 
-  hpWrap: { width: 92, gap: 4 },
+  hpWrap: { width: 100, gap: 4 },
+  hpHead: { flexDirection: "row", alignItems: "center", gap: 5 },
   hpLabel: { color: theme.text, fontFamily: "Inter_600SemiBold", fontSize: 12 },
+  hpTag: { flexDirection: "row", alignItems: "center", gap: 2 },
+  hpTagText: {
+    color: theme.muted,
+    fontFamily: "Inter_500Medium",
+    fontSize: 9,
+    letterSpacing: 0.3,
+    textTransform: "uppercase",
+  },
   hpTrack: {
     height: 8,
     borderRadius: 4,
     backgroundColor: theme.track,
+    borderWidth: 1,
+    borderColor: theme.cardBorder,
     overflow: "hidden",
   },
   hpFill: { height: "100%", borderRadius: 4 },
