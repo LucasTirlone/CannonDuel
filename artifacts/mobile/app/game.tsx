@@ -580,18 +580,6 @@ export default function GameScreen() {
     [mode, updateAimFromDrag],
   );
 
-  const adjustAngle = (delta: number) => {
-    if (Platform.OS !== "web") Haptics.selectionAsync();
-    setAim((a) => ({
-      ...a,
-      angleDeg: clamp(Math.round(a.angleDeg) + delta, 0, 90),
-    }));
-  };
-  const adjustPower = (delta: number) => {
-    if (Platform.OS !== "web") Haptics.selectionAsync();
-    setAim((a) => ({ ...a, power: clamp(a.power + delta, MIN_POWER, 1) }));
-  };
-
   const commitAngle = (text: string) => {
     const n = parseInt(text, 10);
     if (Number.isFinite(n)) {
@@ -758,17 +746,13 @@ export default function GameScreen() {
               label="Ângulo"
               value={`${Math.round(aim.angleDeg)}°`}
               editValue={`${Math.round(aim.angleDeg)}`}
-              onDec={() => adjustAngle(-1)}
-              onInc={() => adjustAngle(1)}
               onCommit={commitAngle}
             />
             <Stepper
               icon="speedometer-outline"
-              label="Força"
+              label="Velocidade"
               value={`${Math.round(aim.power * 100)}%`}
               editValue={`${Math.round(aim.power * 100)}`}
-              onDec={() => adjustPower(-0.02)}
-              onInc={() => adjustPower(0.02)}
               onCommit={commitPower}
             />
             <Pressable
@@ -1004,39 +988,16 @@ function Stepper({
   label,
   value,
   editValue,
-  onDec,
-  onInc,
   onCommit,
 }: {
   icon: keyof typeof Ionicons.glyphMap;
   label: string;
   value: string;
   editValue: string;
-  onDec: () => void;
-  onInc: () => void;
   onCommit: (text: string) => void;
 }) {
   const [editing, setEditing] = useState(false);
   const [text, setText] = useState("");
-  const holdTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const holdInterval = useRef<ReturnType<typeof setInterval> | null>(null);
-
-  const stopHold = useCallback(() => {
-    if (holdTimeout.current) clearTimeout(holdTimeout.current);
-    if (holdInterval.current) clearInterval(holdInterval.current);
-    holdTimeout.current = null;
-    holdInterval.current = null;
-  }, []);
-
-  useEffect(() => stopHold, [stopHold]);
-
-  // A quick tap does one step; holding repeats at ~3 units / second.
-  const startHold = (fn: () => void) => {
-    fn();
-    holdTimeout.current = setTimeout(() => {
-      holdInterval.current = setInterval(fn, 333);
-    }, 350);
-  };
 
   const commit = () => {
     setEditing(false);
@@ -1050,14 +1011,6 @@ function Stepper({
         <Text style={styles.stepperLabel}>{label}</Text>
       </View>
       <View style={styles.stepperBody}>
-        <Pressable
-          onPressIn={() => startHold(onDec)}
-          onPressOut={stopHold}
-          style={styles.stepBtn}
-          hitSlop={6}
-        >
-          <Ionicons name="remove" size={18} color={theme.text} />
-        </Pressable>
         {editing ? (
           <TextInput
             style={styles.stepValueInput}
@@ -1082,14 +1035,6 @@ function Stepper({
             <Text style={styles.stepValue}>{value}</Text>
           </Pressable>
         )}
-        <Pressable
-          onPressIn={() => startHold(onInc)}
-          onPressOut={stopHold}
-          style={styles.stepBtn}
-          hitSlop={6}
-        >
-          <Ionicons name="add" size={18} color={theme.text} />
-        </Pressable>
       </View>
     </View>
   );
@@ -1271,7 +1216,7 @@ const styles = StyleSheet.create({
   stepperBody: {
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "space-between",
+    justifyContent: "center",
   },
   stepBtn: {
     width: 30,
