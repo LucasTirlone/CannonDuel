@@ -38,7 +38,7 @@ import {
   SPLASH_RADIUS,
   TANK_R,
 } from "@/constants/game";
-import { theme } from "@/constants/theme";
+import { randomScene, Scene, theme } from "@/constants/theme";
 import { Difficulty, planAIShot } from "@/lib/ai";
 import {
   initAudio,
@@ -152,6 +152,7 @@ export default function GameScreen() {
   const [roundWinner, setRoundWinner] = useState<0 | 1 | null>(null);
   const [matchWinner, setMatchWinner] = useState<0 | 1 | null>(null);
   const [muted, setMutedState] = useState(false);
+  const [scene, setScene] = useState<Scene>(randomScene);
   const [, setRenderTick] = useState(0);
 
   // Refs to avoid stale closures inside RAF / PanResponder.
@@ -252,6 +253,7 @@ export default function GameScreen() {
       scoresRef.current = [0, 0];
       setRound(1);
       setMatchWinner(null);
+      setScene(randomScene());
       startRound(w, h);
     },
     [startRound],
@@ -680,6 +682,7 @@ export default function GameScreen() {
           projectile={projectile}
           trail={trail}
           explosion={explosion}
+          scene={scene}
         />
       )}
 
@@ -709,9 +712,11 @@ export default function GameScreen() {
         <View style={styles.windWrap}>
           <WindIndicator wind={wind} />
           {!!banner && (
-            <View style={[styles.turnPill, { borderColor: turnColor }]}>
-              <View style={[styles.turnDot, { backgroundColor: turnColor }]} />
-              <Text style={styles.turnText}>{banner}</Text>
+            <View style={styles.turnPillWrap} pointerEvents="none">
+              <View style={[styles.turnPill, { borderColor: turnColor }]}>
+                <View style={[styles.turnDot, { backgroundColor: turnColor }]} />
+                <Text style={styles.turnText}>{banner}</Text>
+              </View>
             </View>
           )}
           <View style={styles.topBtns}>
@@ -940,13 +945,7 @@ function HealthBar({
   const right = align === "right";
   return (
     <View style={[styles.hpWrap, right && { alignItems: "flex-end" }]}>
-      <View style={[styles.hpHead, right && { flexDirection: "row-reverse" }]}>
-        <Text style={styles.hpLabel}>{label}</Text>
-        <View style={styles.hpTag}>
-          <Ionicons name="heart" size={9} color={color} />
-          <Text style={styles.hpTagText}>Vida</Text>
-        </View>
-      </View>
+      <Text style={styles.hpLabel}>{label}</Text>
       <View style={styles.hpTrack}>
         <View
           style={[
@@ -958,6 +957,10 @@ function HealthBar({
             },
           ]}
         />
+      </View>
+      <View style={styles.hpTag}>
+        <Ionicons name="heart" size={9} color={color} />
+        <Text style={styles.hpTagText}>Vida</Text>
       </View>
     </View>
   );
@@ -1126,10 +1129,15 @@ const styles = StyleSheet.create({
     borderColor: theme.cardBorder,
   },
 
-  hpWrap: { width: 100, gap: 4 },
-  hpHead: { flexDirection: "row", alignItems: "center", gap: 5 },
+  hpWrap: { width: 100, gap: 3 },
   hpLabel: { color: theme.text, fontFamily: "Inter_600SemiBold", fontSize: 12 },
-  hpTag: { flexDirection: "row", alignItems: "center", gap: 2 },
+  hpTag: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 2,
+    alignSelf: "center",
+    marginTop: 1,
+  },
   hpTagText: {
     color: theme.muted,
     fontFamily: "Inter_500Medium",
@@ -1167,9 +1175,8 @@ const styles = StyleSheet.create({
   windWrap: {
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "center",
-    gap: 8,
-    marginTop: 8,
+    justifyContent: "space-between",
+    marginTop: 14,
   },
   windPill: {
     flexDirection: "row",
@@ -1208,7 +1215,16 @@ const styles = StyleSheet.create({
   },
   turnDot: { width: 7, height: 7, borderRadius: 4 },
   turnText: { color: theme.text, fontFamily: "Inter_600SemiBold", fontSize: 12 },
-  topBtns: { flexDirection: "row", gap: 6, position: "absolute", right: 0 },
+  turnPillWrap: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    top: 0,
+    bottom: 0,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  topBtns: { flexDirection: "row", gap: 6 },
 
   controls: {
     position: "absolute",

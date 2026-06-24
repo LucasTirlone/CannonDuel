@@ -61,6 +61,18 @@ interface Props {
   projectile: Vec | null;
   trail: Vec[];
   explosion: Explosion | null;
+  scene: {
+    skyTop: string;
+    skyMid: string;
+    skyGlow: string;
+    sunCore: string;
+    sun: string;
+    hillFar: string;
+    hillMid: string;
+    groundTop: string;
+    ground: string;
+    starOpacity: number;
+  };
 }
 
 function BlocksLayerBase({ blocks }: { blocks: BlockRect[] }) {
@@ -174,6 +186,7 @@ function GameCanvasBase({
   projectile,
   trail,
   explosion,
+  scene,
 }: Props) {
   const trailPoints = trail.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(" ");
 
@@ -181,18 +194,18 @@ function GameCanvasBase({
     <Svg width={width} height={height} style={{ position: "absolute" }}>
       <Defs>
         <LinearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
-          <Stop offset="0" stopColor={theme.skyTop} />
-          <Stop offset="0.55" stopColor={theme.skyMid} />
-          <Stop offset="1" stopColor={theme.skyGlow} />
+          <Stop offset="0" stopColor={scene.skyTop} />
+          <Stop offset="0.55" stopColor={scene.skyMid} />
+          <Stop offset="1" stopColor={scene.skyGlow} />
         </LinearGradient>
         <RadialGradient id="sun" cx="50%" cy="50%" r="50%">
-          <Stop offset="0" stopColor="#fff3c4" stopOpacity={1} />
-          <Stop offset="0.6" stopColor={theme.sun} stopOpacity={0.9} />
-          <Stop offset="1" stopColor={theme.sun} stopOpacity={0} />
+          <Stop offset="0" stopColor={scene.sunCore} stopOpacity={1} />
+          <Stop offset="0.6" stopColor={scene.sun} stopOpacity={0.9} />
+          <Stop offset="1" stopColor={scene.sun} stopOpacity={0} />
         </RadialGradient>
         <LinearGradient id="ground" x1="0" y1="0" x2="0" y2="1">
-          <Stop offset="0" stopColor="#1b2c4a" />
-          <Stop offset="1" stopColor={theme.ground} />
+          <Stop offset="0" stopColor={scene.groundTop} />
+          <Stop offset="1" stopColor={scene.ground} />
         </LinearGradient>
         <RadialGradient id="boom" cx="50%" cy="50%" r="50%">
           <Stop offset="0" stopColor="#ffffff" stopOpacity={0.95} />
@@ -203,14 +216,22 @@ function GameCanvasBase({
 
       <Rect x={0} y={0} width={width} height={height} fill="url(#sky)" />
 
-      {stars.map((s, i) => (
-        <Circle key={i} cx={s.x} cy={s.y} r={s.r} fill="#ffffff" opacity={s.o} />
-      ))}
+      {scene.starOpacity > 0 &&
+        stars.map((s, i) => (
+          <Circle
+            key={i}
+            cx={s.x}
+            cy={s.y}
+            r={s.r}
+            fill="#ffffff"
+            opacity={s.o * scene.starOpacity}
+          />
+        ))}
 
       <Circle cx={sun.x} cy={sun.y} r={width * 0.22} fill="url(#sun)" />
 
-      <Path d={hillFar} fill={theme.hillFar} opacity={0.9} />
-      <Path d={hillMid} fill={theme.hillMid} />
+      <Path d={hillFar} fill={scene.hillFar} opacity={0.9} />
+      <Path d={hillMid} fill={scene.hillMid} />
 
       <Path d={terrainPathD} fill="url(#ground)" />
 
