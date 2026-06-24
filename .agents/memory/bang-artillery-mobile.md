@@ -8,8 +8,12 @@ description: Durable quirks for the Expo/RN artillery game at artifacts/mobile
 - **Never start the Expo server via CLI.** Use `restart_workflow` on `artifacts/mobile: expo`. Starting expo manually conflicts with the managed workflow.
   **Why:** the workflow owns the port/proxy; a second server breaks the preview.
 
-- **Landscape orientation lock is native-only.** `app.json` `orientation: "landscape"` does NOT rotate the web preview iframe — it stays portrait by default. That is expected; verify landscape on a device, not the web screenshot.
-  **But** the mobile artifact's canvas frame CAN be set to landscape via `applyCanvasActions` `resize` (e.g. w:910,h:450) — the resize holds for the mobile artifact frame; it does not snap back to portrait. Do this so the user can see/play horizontal.
+- **Orientation is PORTRAIT** (`app.json` `orientation: "portrait"`) — the user tried landscape and reverted; keep portrait unless they ask again.
+  **Canvas frame must match:** set the mobile artifact frame via `applyCanvasActions` `resize` to portrait (w:450,h:910). The resize holds (does not snap back). For landscape it would be w:910,h:450. Native orientation lock does NOT rotate the web preview iframe — verify orientation on a device, not the web screenshot.
+
+- **Aim state is a single source of truth** (`aim` = {angleDeg, power}). Four inputs all write it via `setAim`: drag layer, steppers, typed `TextInput`, and the two `AimSlider`s. Keep them converging on one state or they desync. Sliders/Stepper are module-scope components using `clamp`/`MIN_POWER`; `AimSlider` PanResponder reads an `onChangeRef` to dodge stale closures.
+
+- **Per-player aim persists within a round** via `lastAimRef: [Aim,Aim]` — written in `fire()` at shot time, restored in `nextTurn` (`setAim(lastAimRef.current[next])`), reset to default in `startRound`. New round = fresh defaults; same round = resume last shot.
 
 - **Shell flight speed is decoupled from physics via `ANIM_STEP` (constants/game.ts).** It is the per-frame stride over precomputed trajectory points; the ballistic sim (`SIM_DT`/`simulateShot`) is independent. Lower `ANIM_STEP` = slower visible flight, identical aim/landing. Purely point-step based, so very high arcs can run long.
 

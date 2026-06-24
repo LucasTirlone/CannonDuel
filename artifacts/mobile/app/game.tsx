@@ -17,6 +17,7 @@ import {
   Pressable,
   StyleSheet,
   Text,
+  TextInput,
   View,
 } from "react-native";
 import Animated, { FadeIn, FadeInUp } from "react-native-reanimated";
@@ -161,6 +162,11 @@ export default function GameScreen() {
   const phaseRef = useRef<Phase>("aiming");
   const windRef = useRef(0);
   const aimRef = useRef<Aim>(aim);
+  // Last angle/force each player fired this round, restored on their next turn.
+  const lastAimRef = useRef<[Aim, Aim]>([
+    { angleDeg: 45, power: 0.55 },
+    { angleDeg: 45, power: 0.55 },
+  ]);
   const dimsRef = useRef<{ w: number; h: number } | null>(null);
   const scoresRef = useRef<[number, number]>([0, 0]);
   const rafRef = useRef<number | null>(null);
@@ -227,6 +233,10 @@ export default function GameScreen() {
       setTrail([]);
       setExplosion(null);
       setWind(randomWind());
+      lastAimRef.current = [
+        { angleDeg: 45, power: 0.55 },
+        { angleDeg: 45, power: 0.55 },
+      ];
       setAim({ angleDeg: 45, power: 0.55 });
       setPhase("aiming");
       phaseRef.current = "aiming";
@@ -287,7 +297,8 @@ export default function GameScreen() {
       setTurn(next);
       turnRef.current = next;
       setWind(randomWind());
-      setAim({ angleDeg: 45, power: 0.55 });
+      // Restore the incoming player's last shot for this round.
+      setAim(lastAimRef.current[next]);
 
       if (mode === "cpu" && next === 1) {
         setPhase("cpuThinking");
@@ -464,6 +475,9 @@ export default function GameScreen() {
       const enemy = ps[enemyIdx];
       if (!shooter || !enemy) return;
 
+      // Remember this shot so the player resumes from it next turn.
+      lastAimRef.current[idx] = { angleDeg, power };
+
       const origin = muzzleOf(shooter, angleDeg);
       const velocity = aimToVelocity(angleDeg, power, shooter.facing);
       const opts: SimOpts = {
@@ -577,6 +591,27 @@ export default function GameScreen() {
     if (Platform.OS !== "web") Haptics.selectionAsync();
     setAim((a) => ({ ...a, power: clamp(a.power + delta, MIN_POWER, 1) }));
   };
+
+  const commitAngle = (text: string) => {
+    const n = parseInt(text, 10);
+    if (Number.isFinite(n)) {
+      setAim((a) => ({ ...a, angleDeg: clamp(n, 0, 90) }));
+    }
+  };
+  const commitPower = (text: string) => {
+    const n = parseInt(text, 10);
+    if (Number.isFinite(n)) {
+      setAim((a) => ({ ...a, power: clamp(n / 100, MIN_POWER, 1) }));
+    }
+  };
+
+  const setAngleFraction = (f: number) =>
+    setAim((a) => ({ ...a, angleDeg: clamp(Math.round(f * 90), 0, 90) }));
+  const setPowerFraction = (f: number) =>
+    setAim((a) => ({
+      ...a,
+      power: clamp(MIN_POWER + f * (1 - MIN_POWER), MIN_POWER, 1),
+    }));
 
   const toggleMute = () => {
     const m = !muted;
@@ -722,15 +757,19 @@ export default function GameScreen() {
               icon="navigate-outline"
               label="Ângulo"
               value={`${Math.round(aim.angleDeg)}°`}
+              editValue={`${Math.round(aim.angleDeg)}`}
               onDec={() => adjustAngle(-1)}
               onInc={() => adjustAngle(1)}
+              onCommit={commitAngle}
             />
             <Stepper
               icon="speedometer-outline"
               label="Força"
               value={`${Math.round(aim.power * 100)}%`}
+              editValue={`${Math.round(aim.power * 100)}`}
               onDec={() => adjustPower(-0.02)}
               onInc={() => adjustPower(0.02)}
+              onCommit={commitPower}
             />
             <Pressable
               onPress={() => fire(aim.angleDeg, aim.power)}
@@ -747,7 +786,23 @@ export default function GameScreen() {
               </LinearGradient>
             </Pressable>
           </View>
-          <Text style={styles.hint}>Arraste na tela para mirar · ajuste e atire</Text>
+          <View style={styles.sliders}>
+            <AimSlider
+              icon="navigate-outline"
+              color={turnColor}
+              fraction={clamp(aim.angleDeg / 90, 0, 1)}
+              onChange={setAngleFraction}
+            />
+            <AimSlider
+              icon="speedometer-outline"
+              color={turnColor}
+              fraction={clamp((aim.power - MIN_POWER) / (1 - MIN_POWER), 0, 1)}
+              onChange={setPowerFraction}
+            />
+          </View>
+          <Text style={styles.hint}>
+            Arraste na tela ou use as barras · toque no número para digitar
+          </Text>
         </Animated.View>
       )}
 
@@ -948,15 +1003,46 @@ function Stepper({
   icon,
   label,
   value,
+  editValue,
   onDec,
   onInc,
+  onCommit,
 }: {
   icon: keyof typeof Ionicons.glyphMap;
   label: string;
   value: string;
+  editValue: string;
   onDec: () => void;
   onInc: () => void;
+  onCommit: (text: string) => void;
 }) {
+  const [editing, setEditing] = useState(false);
+  const [text, setText] = useState("");
+  const holdTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const holdInterval = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  const stopHold = useCallback(() => {
+    if (holdTimeout.current) clearTimeout(holdTimeout.current);
+    if (holdInterval.current) clearInterval(holdInterval.current);
+    holdTimeout.current = null;
+    holdInterval.current = null;
+  }, []);
+
+  useEffect(() => stopHold, [stopHold]);
+
+  // A quick tap does one step; holding repeats at ~3 units / second.
+  const startHold = (fn: () => void) => {
+    fn();
+    holdTimeout.current = setTimeout(() => {
+      holdInterval.current = setInterval(fn, 333);
+    }, 350);
+  };
+
+  const commit = () => {
+    setEditing(false);
+    onCommit(text);
+  };
+
   return (
     <View style={styles.stepper}>
       <View style={styles.stepperHead}>
@@ -964,13 +1050,102 @@ function Stepper({
         <Text style={styles.stepperLabel}>{label}</Text>
       </View>
       <View style={styles.stepperBody}>
-        <Pressable onPress={onDec} style={styles.stepBtn} hitSlop={6}>
+        <Pressable
+          onPressIn={() => startHold(onDec)}
+          onPressOut={stopHold}
+          style={styles.stepBtn}
+          hitSlop={6}
+        >
           <Ionicons name="remove" size={18} color={theme.text} />
         </Pressable>
-        <Text style={styles.stepValue}>{value}</Text>
-        <Pressable onPress={onInc} style={styles.stepBtn} hitSlop={6}>
+        {editing ? (
+          <TextInput
+            style={styles.stepValueInput}
+            value={text}
+            onChangeText={setText}
+            keyboardType="number-pad"
+            autoFocus
+            selectTextOnFocus
+            maxLength={4}
+            returnKeyType="done"
+            onBlur={commit}
+            onSubmitEditing={commit}
+          />
+        ) : (
+          <Pressable
+            onPress={() => {
+              setText(editValue);
+              setEditing(true);
+            }}
+            hitSlop={6}
+          >
+            <Text style={styles.stepValue}>{value}</Text>
+          </Pressable>
+        )}
+        <Pressable
+          onPressIn={() => startHold(onInc)}
+          onPressOut={stopHold}
+          style={styles.stepBtn}
+          hitSlop={6}
+        >
           <Ionicons name="add" size={18} color={theme.text} />
         </Pressable>
+      </View>
+    </View>
+  );
+}
+
+function AimSlider({
+  icon,
+  color,
+  fraction,
+  onChange,
+}: {
+  icon: keyof typeof Ionicons.glyphMap;
+  color: string;
+  fraction: number;
+  onChange: (f: number) => void;
+}) {
+  const wRef = useRef(0);
+  const startFrac = useRef(0);
+  const onChangeRef = useRef(onChange);
+  onChangeRef.current = onChange;
+
+  const pan = useMemo(
+    () =>
+      PanResponder.create({
+        onStartShouldSetPanResponder: () => true,
+        onMoveShouldSetPanResponder: () => true,
+        onPanResponderGrant: (e) => {
+          const w = wRef.current || 1;
+          const f = clamp(e.nativeEvent.locationX / w, 0, 1);
+          startFrac.current = f;
+          onChangeRef.current(f);
+        },
+        onPanResponderMove: (_e, g) => {
+          const w = wRef.current || 1;
+          const f = clamp(startFrac.current + g.dx / w, 0, 1);
+          onChangeRef.current(f);
+        },
+      }),
+    [],
+  );
+
+  const pct = `${clamp(fraction, 0, 1) * 100}%` as const;
+
+  return (
+    <View style={styles.sliderRow}>
+      <Ionicons name={icon} size={13} color={theme.muted} />
+      <View
+        style={styles.sliderTrack}
+        onLayout={(e) => {
+          wRef.current = e.nativeEvent.layout.width;
+        }}
+        {...pan.panHandlers}
+      >
+        <View style={styles.sliderTrackBg} />
+        <View style={[styles.sliderFill, { width: pct, backgroundColor: color }]} />
+        <View style={[styles.sliderThumb, { left: pct, borderColor: color }]} />
       </View>
     </View>
   );
@@ -1112,6 +1287,38 @@ const styles = StyleSheet.create({
     fontSize: 16,
     minWidth: 52,
     textAlign: "center",
+  },
+  stepValueInput: {
+    color: theme.text,
+    fontFamily: "Inter_700Bold",
+    fontSize: 16,
+    minWidth: 52,
+    textAlign: "center",
+    padding: 0,
+    borderBottomWidth: 1.5,
+    borderColor: theme.shellGlow,
+  },
+  sliders: { gap: 8, marginTop: 2 },
+  sliderRow: { flexDirection: "row", alignItems: "center", gap: 8 },
+  sliderTrack: { flex: 1, height: 26, justifyContent: "center" },
+  sliderTrackBg: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: "rgba(255,255,255,0.12)",
+  },
+  sliderFill: { position: "absolute", left: 0, height: 6, borderRadius: 3 },
+  sliderThumb: {
+    position: "absolute",
+    top: 5,
+    width: 16,
+    height: 16,
+    borderRadius: 8,
+    marginLeft: -8,
+    backgroundColor: theme.text,
+    borderWidth: 2,
   },
   fireBtn: { borderRadius: 16, overflow: "hidden", width: 116 },
   fireGrad: {

@@ -3,7 +3,7 @@
     "name": "Bang Artillery",
     "slug": "mobile",
     "version": "1.0.0",
-    "orientation": "landscape",
+    "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "mobile",
     "userInterfaceStyle": "dark",
