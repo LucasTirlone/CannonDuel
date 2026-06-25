@@ -27,6 +27,7 @@ import { CanvasPlayer, Explosion, GameCanvas } from "@/components/GameCanvas";
 import {
   ANIM_STEP,
   BARREL_LEN,
+  SIM_DT,
   CRATER_DEPTH,
   CRATER_RADIUS,
   DIRECT_DAMAGE,
@@ -501,9 +502,22 @@ export default function GameScreen() {
       }
 
       const pts = sim.points;
+      // Advance at a fixed real-time rate so bullet speed is identical on
+      // 60 Hz, 90 Hz, and 120 Hz screens.
+      // SIM_DT = 1/90 s per sim step → SIM_HZ = 90 steps per second.
+      // ANIM_STEP (1.5) is the playback speed multiplier over real time.
+      const SIM_HZ = 1 / SIM_DT;
       let i = 0;
-      const loop = () => {
-        i += ANIM_STEP;
+      let lastTs: number | null = null;
+      const loop = (ts: number) => {
+        if (lastTs === null) {
+          lastTs = ts;
+          rafRef.current = requestAnimationFrame(loop);
+          return;
+        }
+        const dtMs = Math.min(ts - lastTs, 50); // cap to avoid big jumps after tab switch
+        lastTs = ts;
+        i += (dtMs / 1000) * SIM_HZ * ANIM_STEP;
         const idxPt = Math.floor(i);
         if (idxPt >= pts.length) {
           resolveImpact(sim.impact, sim.outcome, idx, !!sim.hitBlock);

@@ -14,12 +14,20 @@ function clamp(v: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, v));
 }
 
+/**
+ * Bottom pixels to keep clear of terrain so the bottom controls panel
+ * (steppers + sliders + safe-area inset, up to ~170 px) never overlaps a cannon.
+ * Generous margin so it holds for all device sizes and orientations.
+ */
+const SAFE_BOTTOM_PX = 185;
+
 export function generateTerrain(width: number, height: number): Terrain {
   const w = Math.max(2, Math.ceil(width));
   const heights: number[] = new Array(w + 1);
 
   const base = height * 0.6;
   const amp = height * 0.22;
+  const maxGroundY = height - SAFE_BOTTOM_PX;
 
   const p1 = Math.random() * Math.PI * 2;
   const p2 = Math.random() * Math.PI * 2;
@@ -39,7 +47,7 @@ export function generateTerrain(width: number, height: number): Terrain {
       Math.sin(x * f1 + p1) * amp * a1 +
       Math.sin(x * f2 + p2) * amp * a2 +
       Math.sin(x * f3 + p3) * amp * a3;
-    h = clamp(h, height * 0.3, height * 0.92);
+    h = clamp(h, height * 0.3, maxGroundY);
     heights[x] = h;
   }
 
@@ -54,11 +62,14 @@ export function generateTerrain(width: number, height: number): Terrain {
       avg += heights[x] ?? base;
       n++;
     }
-    avg /= Math.max(1, n);
+    avg = Math.min(avg / Math.max(1, n), maxGroundY);
     for (let x = start; x <= end; x++) {
       const dx = Math.abs(x - cx) / 22;
       const t = clamp(1 - dx, 0, 1);
-      heights[x] = (heights[x] ?? avg) * (1 - t) + avg * t;
+      heights[x] = Math.min(
+        (heights[x] ?? avg) * (1 - t) + avg * t,
+        maxGroundY,
+      );
     }
   }
 
