@@ -35,3 +35,9 @@ id = "hLjlrixWzL2myiGVU5Jmi"
 uri = "file://artifacts/mobile/assets/audio/tap.mp3"
 type = "audio"
 title = "ui tap"
+
+[[outputs]]
+id = "lG7F5WjrMDzS3s4e4xKk_"
+uri = "file://.local/share/expo-qr.png"
+type = "image"
+title = "QR Code — Bang Artillery no Expo Go"
