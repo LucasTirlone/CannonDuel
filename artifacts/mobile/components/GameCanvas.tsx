@@ -56,12 +56,14 @@ interface Props {
   hillMid: string;
   sun: Vec;
   stars: { x: number; y: number; r: number; o: number }[];
+  clouds: { x: number; y: number; scale: number }[];
   players: CanvasPlayer[];
   blocks: BlockRect[];
   projectile: Vec | null;
   trail: Vec[];
   explosion: Explosion | null;
   scene: {
+    kind: "night" | "afternoon" | "day";
     skyTop: string;
     skyMid: string;
     skyGlow: string;
@@ -173,6 +175,74 @@ function Tank({ p }: { p: CanvasPlayer }) {
   );
 }
 
+function Moon({ cx, cy, r }: { cx: number; cy: number; r: number }) {
+  return (
+    <G>
+      <Circle cx={cx} cy={cy} r={r} fill="#eef1ff" />
+      <Circle cx={cx - r * 0.35} cy={cy - r * 0.28} r={r * 0.22} fill="#d3d9f2" opacity={0.6} />
+      <Circle cx={cx + r * 0.3} cy={cy + r * 0.15} r={r * 0.14} fill="#d3d9f2" opacity={0.55} />
+      <Circle cx={cx - r * 0.05} cy={cy + r * 0.4} r={r * 0.17} fill="#d3d9f2" opacity={0.5} />
+      <Circle cx={cx + r * 0.42} cy={cy - r * 0.32} r={r * 0.09} fill="#d3d9f2" opacity={0.5} />
+    </G>
+  );
+}
+
+function Sun({
+  cx,
+  cy,
+  r,
+  core,
+  color,
+}: {
+  cx: number;
+  cy: number;
+  r: number;
+  core: string;
+  color: string;
+}) {
+  const rays = Array.from({ length: 8 }, (_, i) => {
+    const a = (i * Math.PI) / 4;
+    const inner = r * 1.25;
+    const outer = r * 1.65;
+    return {
+      x1: cx + Math.cos(a) * inner,
+      y1: cy + Math.sin(a) * inner,
+      x2: cx + Math.cos(a) * outer,
+      y2: cy + Math.sin(a) * outer,
+    };
+  });
+  return (
+    <G>
+      {rays.map((ln, i) => (
+        <Line
+          key={i}
+          x1={ln.x1}
+          y1={ln.y1}
+          x2={ln.x2}
+          y2={ln.y2}
+          stroke={color}
+          strokeWidth={r * 0.1}
+          strokeLinecap="round"
+          opacity={0.55}
+        />
+      ))}
+      <Circle cx={cx} cy={cy} r={r} fill={core} />
+      <Circle cx={cx} cy={cy} r={r * 0.7} fill={color} opacity={0.5} />
+    </G>
+  );
+}
+
+function Cloud({ x, y, scale }: { x: number; y: number; scale: number }) {
+  return (
+    <G opacity={0.85}>
+      <Ellipse cx={x} cy={y} rx={26 * scale} ry={13 * scale} fill="#ffffff" />
+      <Ellipse cx={x - 20 * scale} cy={y + 4 * scale} rx={17 * scale} ry={10 * scale} fill="#ffffff" />
+      <Ellipse cx={x + 22 * scale} cy={y + 3 * scale} rx={19 * scale} ry={11 * scale} fill="#ffffff" />
+      <Ellipse cx={x + 2 * scale} cy={y - 8 * scale} rx={18 * scale} ry={12 * scale} fill="#ffffff" />
+    </G>
+  );
+}
+
 function GameCanvasBase({
   width,
   height,
@@ -181,6 +251,7 @@ function GameCanvasBase({
   hillMid,
   sun,
   stars,
+  clouds,
   players,
   blocks,
   projectile,
@@ -228,7 +299,16 @@ function GameCanvasBase({
           />
         ))}
 
-      <Circle cx={sun.x} cy={sun.y} r={width * 0.22} fill="url(#sun)" />
+      <Circle cx={sun.x} cy={sun.y} r={width * 0.15} fill="url(#sun)" opacity={0.85} />
+
+      {scene.kind === "night" ? (
+        <Moon cx={sun.x} cy={sun.y} r={width * 0.075} />
+      ) : (
+        <Sun cx={sun.x} cy={sun.y} r={width * 0.08} core={scene.sunCore} color={scene.sun} />
+      )}
+
+      {scene.kind === "day" &&
+        clouds.map((c, i) => <Cloud key={i} x={c.x} y={c.y} scale={c.scale} />)}
 
       <Path d={hillFar} fill={scene.hillFar} opacity={0.9} />
       <Path d={hillMid} fill={scene.hillMid} />

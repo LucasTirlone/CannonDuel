@@ -118,6 +118,18 @@ function randomWind(): number {
   return Math.round((Math.random() * 2 - 1) * 100) / 100;
 }
 
+type Cloud = { x: number; y: number; scale: number };
+
+function randomClouds(w: number): Cloud[] {
+  if (Math.random() < 0.4) return [];
+  const count = 2 + Math.floor(Math.random() * 3);
+  return Array.from({ length: count }, () => ({
+    x: 30 + Math.random() * (w - 60),
+    y: 50 + Math.random() * 110,
+    scale: 0.7 + Math.random() * 0.7,
+  }));
+}
+
 export default function GameScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -153,6 +165,7 @@ export default function GameScreen() {
   const [matchWinner, setMatchWinner] = useState<0 | 1 | null>(null);
   const [muted, setMutedState] = useState(false);
   const [scene, setScene] = useState<Scene>(randomScene);
+  const [clouds, setClouds] = useState<Cloud[]>([]);
   const [, setRenderTick] = useState(0);
 
   // Refs to avoid stale closures inside RAF / PanResponder.
@@ -254,6 +267,7 @@ export default function GameScreen() {
       setRound(1);
       setMatchWinner(null);
       setScene(randomScene());
+      setClouds(randomClouds(w));
       startRound(w, h);
     },
     [startRound],
@@ -665,6 +679,7 @@ export default function GameScreen() {
           hillMid={hills.mid}
           sun={{ x: dims.w * 0.5, y: dims.h * 0.34 }}
           stars={stars}
+          clouds={clouds}
           players={canvasPlayers}
           blocks={blockList}
           projectile={projectile}

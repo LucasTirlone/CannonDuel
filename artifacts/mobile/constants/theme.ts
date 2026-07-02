@@ -40,6 +40,7 @@ export type PlayerColor = {
  * sun/moon glow, hills, ground and star visibility vary between games.
  */
 export type Scene = {
+  kind: "night" | "afternoon" | "day";
   skyTop: string;
   skyMid: string;
   skyGlow: string;
@@ -54,6 +55,7 @@ export type Scene = {
 
 export const scenes: Record<"night" | "afternoon" | "day", Scene> = {
   night: {
+    kind: "night",
     skyTop: "#05071a",
     skyMid: "#141a40",
     skyGlow: "#2a2d57",
@@ -66,6 +68,7 @@ export const scenes: Record<"night" | "afternoon" | "day", Scene> = {
     starOpacity: 1,
   },
   afternoon: {
+    kind: "afternoon",
     skyTop: "#0b1026",
     skyMid: "#3b1d6e",
     skyGlow: "#ff7a59",
@@ -78,6 +81,7 @@ export const scenes: Record<"night" | "afternoon" | "day", Scene> = {
     starOpacity: 0.35,
   },
   day: {
+    kind: "day",
     skyTop: "#2f74d8",
     skyMid: "#5ea6e6",
     skyGlow: "#cde9ff",

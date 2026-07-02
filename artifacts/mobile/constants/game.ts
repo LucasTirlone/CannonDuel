@@ -1,5 +1,5 @@
 export const GRAVITY = 620;
-export const WIND_ACCEL = 150;
+export const WIND_ACCEL = 260;
 export const MAX_SPEED = 920;
 export const MIN_POWER = 0.12;
 export const MAX_DRAG = 150;
