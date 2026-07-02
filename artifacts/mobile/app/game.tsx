@@ -31,7 +31,6 @@ import {
   CRATER_DEPTH,
   CRATER_RADIUS,
   DIRECT_DAMAGE,
-  MAX_DRAG,
   MAX_HP,
   MAX_SPEED,
   MIN_POWER,
@@ -571,31 +570,6 @@ export default function GameScreen() {
   // ---- aiming input (drag) ----
   const isHumanTurn = phase === "aiming" && (mode === "2p" || turn === 0);
 
-  const updateAimFromDrag = useCallback((dx: number, dy: number) => {
-    const len = Math.hypot(dx, dy);
-    const power = clamp(len / MAX_DRAG, MIN_POWER, 1);
-    const angle = clamp(
-      (Math.atan2(-dy, Math.max(1, Math.abs(dx))) * 180) / Math.PI,
-      0,
-      90,
-    );
-    setAim({ angleDeg: angle, power });
-  }, []);
-
-  const pan = useMemo(
-    () =>
-      PanResponder.create({
-        onStartShouldSetPanResponder: () =>
-          phaseRef.current === "aiming" &&
-          (mode === "2p" || turnRef.current === 0),
-        onMoveShouldSetPanResponder: () =>
-          phaseRef.current === "aiming" &&
-          (mode === "2p" || turnRef.current === 0),
-        onPanResponderMove: (_e, g) => updateAimFromDrag(g.dx, g.dy),
-      }),
-    [mode, updateAimFromDrag],
-  );
-
   const commitAngle = (text: string) => {
     const n = parseInt(text, 10);
     if (Number.isFinite(n)) {
@@ -700,13 +674,6 @@ export default function GameScreen() {
         />
       )}
 
-      {/* drag aim layer */}
-      <View
-        style={[styles.dragLayer, { bottom: 132 + bottomPad }]}
-        {...pan.panHandlers}
-        pointerEvents={isHumanTurn ? "auto" : "none"}
-      />
-
       {/* top HUD */}
       <View style={[styles.hud, { paddingTop: topPad + 8 }]} pointerEvents="box-none">
         <View style={styles.hudRow}>
@@ -804,7 +771,7 @@ export default function GameScreen() {
             />
           </View>
           <Text style={styles.hint}>
-            Arraste na tela ou use as barras · toque no número para digitar
+            Use as barras para ajustar · toque no número para digitar
           </Text>
         </Animated.View>
       )}
@@ -1123,7 +1090,6 @@ function AimSlider({
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: theme.bg },
-  dragLayer: { position: "absolute", left: 0, right: 0, top: 0 },
 
   hud: { position: "absolute", left: 0, right: 0, top: 0, paddingHorizontal: 14 },
   hudRow: {
