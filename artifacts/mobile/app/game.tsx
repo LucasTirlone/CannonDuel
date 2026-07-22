@@ -115,7 +115,9 @@ function targetOf(p: PlayerState): Target {
 }
 
 function randomWind(): number {
-  return Math.round((Math.random() * 2 - 1) * 100) / 100;
+  const dir = Math.random() < 0.5 ? 1 : -1;
+  const magnitude = (1 + Math.floor(Math.random() * 4)) * 0.25;
+  return dir * magnitude;
 }
 
 type Cloud = { x: number; y: number; scale: number };
@@ -175,6 +177,7 @@ export default function GameScreen() {
   const turnRef = useRef<0 | 1>(0);
   const phaseRef = useRef<Phase>("aiming");
   const windRef = useRef(0);
+  const windDirRef = useRef<1 | -1>(1);
   const aimRef = useRef<Aim>(aim);
   // Last angle/force each player fired this round, restored on their next turn.
   const lastAimRef = useRef<[Aim, Aim]>([
@@ -246,7 +249,10 @@ export default function GameScreen() {
       setProjectile(null);
       setTrail([]);
       setExplosion(null);
-      setWind(randomWind());
+      const w0 = randomWind();
+      setWind(w0);
+      windRef.current = w0;
+      windDirRef.current = w0 >= 0 ? 1 : -1;
       lastAimRef.current = [
         { angleDeg: 45, power: 0.55 },
         { angleDeg: 45, power: 0.55 },
@@ -312,7 +318,16 @@ export default function GameScreen() {
       const next: 0 | 1 = justPlayed === 0 ? 1 : 0;
       setTurn(next);
       turnRef.current = next;
-      setWind(randomWind());
+      if (Math.random() < 0.2) {
+        const dir = windDirRef.current;
+        const nudge = Math.random() < 0.5 ? 0.25 : -0.25;
+        const raw = windRef.current + nudge;
+        const clamped = dir === 1
+          ? Math.max(0.25, Math.min(1, raw))
+          : Math.min(-0.25, Math.max(-1, raw));
+        setWind(clamped);
+        windRef.current = clamped;
+      }
       // Restore the incoming player's last shot for this round.
       setAim(lastAimRef.current[next]);
 
